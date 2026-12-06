@@ -15,7 +15,6 @@ import { CodeMirrorCssEditor } from '../editor/CodeMirrorCssEditor';
 import {
   applyControlPatchToCss,
   DEFAULT_CONTROLS,
-  findCssSyntaxDiagnostics,
   parseVisualControls,
   type VisualControlsState,
 } from '../editor/cssSync';
@@ -47,11 +46,11 @@ export function StageFirstWorkspace() {
 
   const fallbackControls =
     lastValidControlsRef.current[activeChallenge.id] ?? DEFAULT_CONTROLS;
-  const parsedControls = parseVisualControls(activeCss, fallbackControls);
-  if (!parsedControls.hasErrors) {
-    lastValidControlsRef.current[activeChallenge.id] = parsedControls.controls;
+  const { controls, diagnostics } = parseVisualControls(activeCss, fallbackControls);
+  const hasSyntaxError = diagnostics.length > 0;
+  if (!hasSyntaxError) {
+    lastValidControlsRef.current[activeChallenge.id] = controls;
   }
-  const diagnostics = parsedControls.hasErrors ? findCssSyntaxDiagnostics(activeCss) : [];
 
   const handleSelectModule = (nextModuleId: ModuleId) => {
     setModuleId(nextModuleId);
@@ -233,8 +232,8 @@ export function StageFirstWorkspace() {
           <div className="grid h-56 grid-cols-12 gap-4 p-3">
             <div className="col-span-4 min-h-0">
               <VisualControlsPanel
-                controls={parsedControls.controls}
-                hasSyntaxError={parsedControls.hasErrors}
+                controls={controls}
+                hasSyntaxError={hasSyntaxError}
                 onPatch={handleControlPatch}
               />
             </div>
@@ -242,7 +241,6 @@ export function StageFirstWorkspace() {
               <CodeMirrorCssEditor
                 value={activeCss}
                 onChange={handleCssChange}
-                hasSyntaxError={parsedControls.hasErrors}
                 diagnosticMessage={diagnostics[0]?.message}
               />
             </div>

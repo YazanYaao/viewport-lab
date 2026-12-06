@@ -1,17 +1,19 @@
 import { useEffect, useRef } from 'react';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { css as cssLang } from '@codemirror/lang-css';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { linter, type Diagnostic } from '@codemirror/lint';
-import { EditorState } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { Annotation, EditorState } from '@codemirror/state';
+import { EditorView, keymap } from '@codemirror/view';
 import { findCssSyntaxDiagnostics } from './cssSync';
 
 interface CodeMirrorCssEditorProps {
   value: string;
   onChange: (nextValue: string) => void;
-  hasSyntaxError: boolean;
   diagnosticMessage?: string;
 }
+
+const externalSyncAnnotation = Annotation.define<boolean>();
 
 const darkEditorTheme = EditorView.theme(
   {
@@ -54,10 +56,30 @@ const cssSyntaxLinter = linter((view) => {
   );
 });
 
+function computeMinimalDiff(current: string, next: string): { from: number; to: number; insert: string } {
+  let prefix = 0;
+  const minLen = Math.min(current.length, next.length);
+  while (prefix < minLen && current[prefix] === next[prefix]) {
+    prefix++;
+  }
+
+  let currentEnd = current.length;
+  let nextEnd = next.length;
+  while (currentEnd > prefix && nextEnd > prefix && current[currentEnd - 1] === next[nextEnd - 1]) {
+    currentEnd--;
+    nextEnd--;
+  }
+
+  return {
+    from: prefix,
+    to: currentEnd,
+    insert: next.slice(prefix, nextEnd),
+  };
+}
+
 export function CodeMirrorCssEditor({
   value,
   onChange,
-  hasSyntaxError,
   diagnosticMessage,
 }: CodeMirrorCssEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -72,6 +94,8 @@ export function CodeMirrorCssEditor({
     const state = EditorState.create({
       doc: value,
       extensions: [
+        history(),
+        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         cssLang(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         darkEditorTheme,
@@ -79,7 +103,9 @@ export function CodeMirrorCssEditor({
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'CSS Editor' }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          if (!update.docChanged) return;
+          const isExternal = update.transactions.some((tr) => tr.annotation(externalSyncAnnotation));
+          if (!isExternal) {
             onChangeRef.current(update.state.doc.toString());
           }
         }),
@@ -101,7 +127,8 @@ export function CodeMirrorCssEditor({
     const currentDoc = view.state.doc.toString();
     if (currentDoc !== value) {
       view.dispatch({
-        changes: { from: 0, to: currentDoc.length, insert: value },
+        changes: computeMinimalDiff(currentDoc, value),
+        annotations: externalSyncAnnotation.of(true),
       });
     }
   }, [value]);
@@ -113,12 +140,12 @@ export function CodeMirrorCssEditor({
         data-testid="codemirror-css-editor"
         className="min-h-0 flex-1 overflow-hidden"
       />
-      {hasSyntaxError && (
+      {diagnosticMessage && (
         <div
           role="status"
           className="border-t border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-[11px] text-amber-300"
         >
-          {diagnosticMessage ?? 'CSS syntax issue detected — raw text preserved'}
+          {diagnosticMessage}
         </div>
       )}
     </div>

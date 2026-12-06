@@ -50,11 +50,27 @@ describe('bidirectional CSS sync engine', () => {
     expect(next).toContain('/* inline comment */');
   });
 
+  it('targets the primary layout rule ahead of earlier helper rules and supports compound @media queries', () => {
+    const css = `.actions { display: flex; gap: 4px; }
+.split-header { display: flex; gap: 12px; }
+@media screen and (min-width: 720px) { .split-header { flex-direction: row; } }`;
+
+    const parsed = parseVisualControls(css, DEFAULT_CONTROLS);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.controls.gap).toBe(12);
+    expect(parsed.controls.breakpoint).toBe(720);
+
+    const updated = applyControlPatchToCss(css, { gap: 20, breakpoint: 900 });
+    expect(updated).toContain('.actions { display: flex; gap: 4px; }');
+    expect(updated).toContain('.split-header { display: flex; gap: 20px; }');
+    expect(updated).toContain('@media screen and (min-width: 900px)');
+  });
+
   it('parses base visual control values from valid CSS without letting @media overwrite base direction', () => {
     const withWrap = applyControlPatchToCss(SAMPLE_CSS, { wrap: true });
     const parsed = parseVisualControls(withWrap, DEFAULT_CONTROLS);
 
-    expect(parsed.hasErrors).toBe(false);
+    expect(parsed.diagnostics).toEqual([]);
     expect(parsed.controls).toEqual({
       gap: 8,
       cardMinWidth: 160,
@@ -64,7 +80,7 @@ describe('bidirectional CSS sync engine', () => {
     });
   });
 
-  it('fails soft on malformed CSS, returning diagnostics and preserving fallback control state and raw text', () => {
+  it('fails soft on malformed CSS and recovers cleanly when syntax becomes valid again', () => {
     const broken = `.card-row {\n  gap: `;
     const fallback = {
       gap: 16,
@@ -77,10 +93,14 @@ describe('bidirectional CSS sync engine', () => {
     const diagnostics = findCssSyntaxDiagnostics(broken);
     expect(diagnostics.length).toBeGreaterThan(0);
 
-    const parsed = parseVisualControls(broken, fallback);
-    expect(parsed.hasErrors).toBe(true);
-    expect(parsed.controls).toEqual(fallback);
-
+    const parsedBroken = parseVisualControls(broken, fallback);
+    expect(parsedBroken.diagnostics.length).toBeGreaterThan(0);
+    expect(parsedBroken.controls).toEqual(fallback);
     expect(applyControlPatchToCss(broken, { gap: 24 })).toBe(broken);
+
+    const recovered = `.card-row { gap: 28px; }`;
+    const parsedRecovered = parseVisualControls(recovered, parsedBroken.controls);
+    expect(parsedRecovered.diagnostics).toEqual([]);
+    expect(parsedRecovered.controls.gap).toBe(28);
   });
 });

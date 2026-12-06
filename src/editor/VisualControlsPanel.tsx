@@ -7,6 +7,48 @@ interface VisualControlsPanelProps {
   onPatch: (patch: Partial<VisualControlsState>) => void;
 }
 
+interface RangeControlProps {
+  label: string;
+  value: number;
+  unit?: string;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+}
+
+function RangeControl({
+  label,
+  value,
+  unit = 'px',
+  min,
+  max,
+  step,
+  onChange,
+}: RangeControlProps) {
+  return (
+    <label className="block">
+      <div className="flex justify-between text-slate-300">
+        <span>{label}</span>
+        <span className="font-mono text-sky-300">
+          {value}
+          {unit}
+        </span>
+      </div>
+      <input
+        type="range"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full accent-sky-400"
+      />
+    </label>
+  );
+}
+
 export function VisualControlsPanel({
   controls,
   hasSyntaxError,
@@ -24,56 +66,32 @@ export function VisualControlsPanel({
         )}
       </div>
 
-      <label className="block">
-        <div className="flex justify-between text-slate-300">
-          <span>Gap</span>
-          <span className="font-mono text-sky-300">{controls.gap}px</span>
-        </div>
-        <input
-          type="range"
-          aria-label="Gap"
-          min={0}
-          max={48}
-          step={2}
-          value={controls.gap}
-          onChange={(e) => onPatch({ gap: Number(e.target.value) })}
-          className="w-full accent-sky-400"
-        />
-      </label>
+      <RangeControl
+        label="Gap"
+        value={controls.gap}
+        min={0}
+        max={48}
+        step={2}
+        onChange={(gap) => onPatch({ gap })}
+      />
 
-      <label className="block">
-        <div className="flex justify-between text-slate-300">
-          <span>Card Min Basis</span>
-          <span className="font-mono text-sky-300">{controls.cardMinWidth}px</span>
-        </div>
-        <input
-          type="range"
-          aria-label="Card Min Basis"
-          min={120}
-          max={360}
-          step={10}
-          value={controls.cardMinWidth}
-          onChange={(e) => onPatch({ cardMinWidth: Number(e.target.value) })}
-          className="w-full accent-sky-400"
-        />
-      </label>
+      <RangeControl
+        label="Card Min Width"
+        value={controls.cardMinWidth}
+        min={120}
+        max={360}
+        step={10}
+        onChange={(cardMinWidth) => onPatch({ cardMinWidth })}
+      />
 
-      <label className="block">
-        <div className="flex justify-between text-slate-300">
-          <span>@media Breakpoint</span>
-          <span className="font-mono text-sky-300">{controls.breakpoint}px</span>
-        </div>
-        <input
-          type="range"
-          aria-label="@media Breakpoint"
-          min={360}
-          max={1024}
-          step={20}
-          value={controls.breakpoint}
-          onChange={(e) => onPatch({ breakpoint: Number(e.target.value) })}
-          className="w-full accent-sky-400"
-        />
-      </label>
+      <RangeControl
+        label="@media Breakpoint"
+        value={controls.breakpoint}
+        min={360}
+        max={1024}
+        step={20}
+        onChange={(breakpoint) => onPatch({ breakpoint })}
+      />
 
       <div className="flex items-center justify-between gap-2 pt-0.5">
         <span className="text-slate-300">flex-direction</span>
