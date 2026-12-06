@@ -4,8 +4,8 @@
 
 **Blocked by:** 04 (Off-Screen Check Runner & Target Preview), 06 (Sandbox Mode & Editable Scaffolds)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Flexbox**, **CSS Grid**, and **Media Queries** each provide 3 unlocked progressive **Challenges** and 1 **Sandbox** **Scaffold**.
-- [ ] Every **Challenge** includes a semantic read-only HTML **Scaffold**, starter CSS, **Target Preview** CSS, and multi-**Breakpoint** computed-layout **Checks**.
-- [ ] Automated tests verify each of the 9 **Challenges** fails with starter CSS and passes with its **Target Preview** CSS.
+- [x] **Flexbox**, **CSS Grid**, and **Media Queries** each provide 3 unlocked progressive **Challenges** and 1 **Sandbox** **Scaffold**.
+- [x] Every **Challenge** includes a semantic read-only HTML **Scaffold**, starter CSS, **Target Preview** CSS, and multi-**Breakpoint** computed-layout **Checks**.
+- [x] Automated tests verify each of the 9 **Challenges** fails with starter CSS and passes with its **Target Preview** CSS.
