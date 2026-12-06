@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 function getStageSrcDoc(): string {
@@ -228,5 +228,60 @@ describe('viewport-lab workspace shell', () => {
     fireEvent.click(targetToggle);
     expect(targetToggle).toHaveAttribute('aria-pressed', 'false');
     expect(getStageSrcDoc()).toContain('gap: 28px;');
+  });
+
+  it('toggles Stage Overlay guides cleanly and keeps off-screen Check documents overlay-free', async () => {
+    render(<App />);
+
+    const overlayBtn = screen.getByRole('button', { name: /overlay/i });
+    expect(overlayBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(getStageSrcDoc()).not.toContain('data-viewport-overlay');
+
+    fireEvent.click(overlayBtn);
+    expect(overlayBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(getStageSrcDoc()).toContain('data-viewport-overlay="true"');
+
+    // Running Check Solution while Overlay is active must never leak overlay markup into measurement iframes.
+    const origCreateElement = document.createElement.bind(document);
+    let capturedMeasurementHtml = '';
+    const createSpy = vi
+      .spyOn(document, 'createElement')
+      .mockImplementation((tagName: string, options?: ElementCreationOptions) => {
+        const el = origCreateElement(tagName, options);
+        if (tagName.toLowerCase() === 'iframe') {
+          const iframe = el as HTMLIFrameElement;
+          const origWriteDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'write');
+          Object.defineProperty(iframe, 'contentDocument', {
+            configurable: true,
+            get() {
+              const doc = document.implementation.createHTMLDocument('offscreen');
+              doc.write = (html: string) => {
+                capturedMeasurementHtml = html;
+                origWriteDesc?.value?.call(doc, html);
+              };
+              return doc;
+            },
+          });
+          Object.defineProperty(iframe, 'contentWindow', {
+            configurable: true,
+            get: () => window,
+          });
+        }
+        return el;
+      });
+
+    fireEvent.click(screen.getByRole('button', { name: /check solution/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('checks-panel')).toBeInTheDocument();
+    });
+    createSpy.mockRestore();
+
+    expect(capturedMeasurementHtml).not.toBe('');
+    expect(capturedMeasurementHtml).not.toContain('data-viewport-overlay');
+    expect(capturedMeasurementHtml).not.toContain('viewport-lab-overlay-root');
+
+    fireEvent.click(overlayBtn);
+    expect(overlayBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(getStageSrcDoc()).not.toContain('data-viewport-overlay');
   });
 });

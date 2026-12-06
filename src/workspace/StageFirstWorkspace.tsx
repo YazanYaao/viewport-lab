@@ -6,6 +6,7 @@ import {
   Circle,
   Code2,
   Eye,
+  Grid,
   Layers,
   Monitor,
   Play,
@@ -39,6 +40,7 @@ export function StageFirstWorkspace() {
   });
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [challengeDetailsOpen, setChallengeDetailsOpen] = useState<boolean>(false);
+  const [showOverlay, setShowOverlay] = useState<boolean>(false);
   const [showTargetPreview, setShowTargetPreview] = useState<boolean>(false);
   const [checkResults, setCheckResults] = useState<CheckResult[] | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
@@ -276,6 +278,20 @@ export function StageFirstWorkspace() {
 
           <button
             type="button"
+            aria-pressed={showOverlay}
+            onClick={() => setShowOverlay(!showOverlay)}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
+              showOverlay
+                ? 'bg-sky-500/20 font-semibold text-sky-300'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <Grid className="h-3.5 w-3.5" />
+            <span>Overlay</span>
+          </button>
+
+          <button
+            type="button"
             aria-pressed={showTargetPreview}
             onClick={() => setShowTargetPreview(!showTargetPreview)}
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
@@ -308,6 +324,7 @@ export function StageFirstWorkspace() {
             css={stageCss}
             width={stageSize.width}
             height={stageSize.height}
+            showOverlay={showOverlay}
             onResize={setStageSize}
           />
         </div>

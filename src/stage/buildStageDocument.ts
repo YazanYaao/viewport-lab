@@ -1,6 +1,19 @@
-export function buildStageDocument(htmlScaffold: string, css: string): string {
+import { OVERLAY_STYLES } from './stageOverlay';
+
+export interface BuildStageDocumentOptions {
+  showOverlay?: boolean;
+}
+
+export function buildStageDocument(
+  htmlScaffold: string,
+  css: string,
+  options?: BuildStageDocumentOptions,
+): string {
   // Prevent raw user CSS containing `</style>` from closing the <style> tag prematurely.
   const safeCss = css.replace(/<\/style/gi, '<\\/style');
+  const overlayStyleBlock = options?.showOverlay
+    ? `\n<style data-viewport-overlay="true">${OVERLAY_STYLES}</style>`
+    : '';
 
   return `<!doctype html>
 <html>
@@ -17,7 +30,7 @@ export function buildStageDocument(htmlScaffold: string, css: string): string {
     color: #e2e8f0;
   }
   ${safeCss}
-</style>
+</style>${overlayStyleBlock}
 </head>
 <body>${htmlScaffold}</body>
 </html>`;

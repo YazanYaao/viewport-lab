@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { clampStageDimensions, type StageDimensions } from './breakpoints';
 import { buildStageDocument } from './buildStageDocument';
+import { clearStageOverlays, renderStageOverlays } from './stageOverlay';
 
 type DragAxis = 'width' | 'height' | 'corner';
 
 interface StageProps extends StageDimensions {
   html: string;
   css: string;
+  showOverlay: boolean;
   onResize: (next: StageDimensions) => void;
 }
 
-export function Stage({ html, css, width, height, onResize }: StageProps) {
+export function Stage({ html, css, width, height, showOverlay, onResize }: StageProps) {
   const [dragging, setDragging] = useState<DragAxis | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -20,6 +23,23 @@ export function Stage({ html, css, width, height, onResize }: StageProps) {
       cleanupRef.current?.();
     };
   }, []);
+
+  const syncOverlays = useCallback(() => {
+    const iframe = iframeRef.current;
+    const doc = iframe?.contentDocument;
+    const win = iframe?.contentWindow;
+    if (!doc || !win) return;
+
+    if (showOverlay) {
+      renderStageOverlays(doc, win);
+    } else {
+      clearStageOverlays(doc);
+    }
+  }, [showOverlay]);
+
+  useEffect(() => {
+    syncOverlays();
+  }, [syncOverlays, width, height, html, css]);
 
   const startDrag = (axis: DragAxis, e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -63,7 +83,7 @@ export function Stage({ html, css, width, height, onResize }: StageProps) {
     window.addEventListener('pointercancel', endDrag);
   };
 
-  const srcDoc = buildStageDocument(html, css);
+  const srcDoc = buildStageDocument(html, css, { showOverlay });
 
   return (
     <div ref={rootRef} className="relative inline-flex flex-col items-start select-none">
@@ -84,8 +104,10 @@ export function Stage({ html, css, width, height, onResize }: StageProps) {
           style={{ width: `${width}px`, height: `${height}px` }}
         >
           <iframe
+            ref={iframeRef}
             title="Stage"
             srcDoc={srcDoc}
+            onLoad={syncOverlays}
             sandbox="allow-same-origin"
             className={`h-full w-full border-0 bg-slate-900 ${
               dragging ? 'pointer-events-none' : ''
