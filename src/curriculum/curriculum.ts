@@ -200,10 +200,15 @@ export const CHALLENGES: ChallengeDefinition[] = [
             };
           }
           const basisPx = parseFloat(win.getComputedStyle(cards[0]).flexBasis || '0');
-          if (basisPx < 200 && rects[0].width < 200) {
+          const minWidthPx = parseFloat(win.getComputedStyle(cards[0]).minWidth || '0');
+          const effectiveMinBasis = Math.max(
+            Number.isNaN(basisPx) ? 0 : basisPx,
+            Number.isNaN(minWidthPx) ? 0 : minWidthPx,
+          );
+          if (effectiveMinBasis < 200) {
             return {
               passed: false,
-              reason: `Expected card flex-basis >= 200px (got ${basisPx}px).`,
+              reason: `Expected card flex-basis >= 200px (got ${effectiveMinBasis}px).`,
             };
           }
           return { passed: true };
@@ -379,11 +384,19 @@ export const CHALLENGES: ChallengeDefinition[] = [
         breakpoint: 1280,
         evaluate: ({ doc, win }) => {
           const grid = doc.querySelector('.card-grid');
-          if (!grid) return { passed: false, reason: 'Missing .card-grid element.' };
+          const cards = Array.from(doc.querySelectorAll('.card'));
+          if (!grid || cards.length < 2) {
+            return { passed: false, reason: 'Missing .card-grid or .card elements.' };
+          }
           const gapPx = parseFloat(win.getComputedStyle(grid).columnGap || '0');
-          return gapPx >= 16
+          if (Number.isNaN(gapPx) || gapPx < 16) {
+            return { passed: false, reason: `Expected grid gap >= 16px (got ${gapPx}px).` };
+          }
+          const r0 = cards[0].getBoundingClientRect();
+          const r1 = cards[1].getBoundingClientRect();
+          return r1.left > r0.left
             ? { passed: true }
-            : { passed: false, reason: `Expected grid gap >= 16px (got ${gapPx}px).` };
+            : { passed: false, reason: 'Expected multiple columns on Desktop (1280px).' };
         },
       },
     ],

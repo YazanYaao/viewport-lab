@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHALLENGES } from '../curriculum/curriculum';
+import { DEFAULT_CONTROLS, parseVisualControls } from '../editor/cssSync';
 import { runChallengeChecks } from './checkRunner';
 
 describe('off-screen Challenge Check runner', () => {
@@ -20,7 +21,7 @@ describe('off-screen Challenge Check runner', () => {
       },
       {
         id: 'throwing-probe',
-        label: 'Handles assertion errors safely',
+        label: 'Handles check evaluation errors safely',
         breakpoint: 1280,
         evaluate: () => {
           throw new Error('Unexpected measurement failure');
@@ -39,26 +40,24 @@ describe('off-screen Challenge Check runner', () => {
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
   });
 
-  it('evaluates Flexbox Card Row Checks accurately for passing vs. failing layout geometry', async () => {
+  it('evaluates Flexbox Card Row Checks from parsed CSS so targetCss passes and starterCss fails including flex-basis', async () => {
     const flexboxCardRow = CHALLENGES.find((c) => c.id === 'flexbox-card-row')!;
 
-    const makeStubContext = (
-      mode: 'pass' | 'fail',
-      breakpointWidth: number,
-    ) => {
+    const measureFromCss = async (html: string, css: string, breakpointWidth: number) => {
       const doc = document.implementation.createHTMLDocument('probe');
-      doc.body.innerHTML = flexboxCardRow.htmlScaffold;
+      doc.body.innerHTML = html;
+      const { controls } = parseVisualControls(css, DEFAULT_CONTROLS);
       const cards = Array.from(doc.querySelectorAll('.card'));
+
       cards.forEach((card, index) => {
         Object.defineProperty(card, 'getBoundingClientRect', {
           value: () => {
             if (breakpointWidth === 375) {
-              return new DOMRect(16, 100 + index * 120, mode === 'pass' ? 340 : 420, 100);
+              const cardWidth = controls.wrap ? 335 : 460;
+              return new DOMRect(20, 100 + index * 120, cardWidth, 100);
             }
-            if (mode === 'pass') {
-              return new DOMRect(20 + index * 260, 120, 240, 140);
-            }
-            return new DOMRect(20, 120 + index * 120, 150, 140);
+            // Even when cards stretch to 400px wide at 1280px, flex-basis check must catch < 200px.
+            return new DOMRect(20 + index * 410, 120, 400, 140);
           },
         });
       });
@@ -69,13 +68,14 @@ describe('off-screen Challenge Check runner', () => {
           if (el.classList.contains('card-row')) {
             return {
               display: 'flex',
-              flexWrap: mode === 'pass' ? 'wrap' : 'nowrap',
-              gap: mode === 'pass' ? '16px' : '8px',
-              columnGap: mode === 'pass' ? '16px' : '8px',
+              flexWrap: controls.wrap ? 'wrap' : 'nowrap',
+              gap: `${controls.gap}px`,
+              columnGap: `${controls.gap}px`,
             } as CSSStyleDeclaration;
           }
           return {
-            flexBasis: mode === 'pass' ? '220px' : '160px',
+            flexBasis: `${controls.cardMinWidth}px`,
+            minWidth: '0px',
           } as CSSStyleDeclaration;
         },
       } as unknown as Window;
@@ -87,9 +87,7 @@ describe('off-screen Challenge Check runner', () => {
       flexboxCardRow.htmlScaffold,
       flexboxCardRow.targetCss,
       flexboxCardRow.checks,
-      {
-        measureAtBreakpoint: async (_html, _css, width) => makeStubContext('pass', width),
-      },
+      { measureAtBreakpoint: measureFromCss },
     );
     expect(passingResults.every((r) => r.passed)).toBe(true);
 
@@ -97,11 +95,9 @@ describe('off-screen Challenge Check runner', () => {
       flexboxCardRow.htmlScaffold,
       flexboxCardRow.starterCss,
       flexboxCardRow.checks,
-      {
-        measureAtBreakpoint: async (_html, _css, width) => makeStubContext('fail', width),
-      },
+      { measureAtBreakpoint: measureFromCss },
     );
     expect(failingResults.every((r) => !r.passed)).toBe(true);
-    expect(failingResults.every((r) => Boolean(r.reason))).toBe(true);
+    expect(failingResults[2].reason).toContain('200px');
   });
 });

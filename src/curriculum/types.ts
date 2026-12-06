@@ -20,7 +20,6 @@ export interface CheckDefinition {
   id: string;
   label: string;
   breakpoint: number;
-  height?: number;
   evaluate: (ctx: CheckMeasurementContext) => { passed: boolean; reason?: string };
 }
 

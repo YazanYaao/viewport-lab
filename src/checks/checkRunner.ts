@@ -16,11 +16,64 @@ export interface CheckRunnerOptions {
 
 const DEFAULT_MEASUREMENT_HEIGHT = 640;
 
-async function runWithOffscreenIframe<T>(
+function evaluateSingleCheck(
+  check: CheckDefinition,
+  ctx: CheckMeasurementContext,
+): CheckResult {
+  try {
+    const outcome = check.evaluate(ctx);
+    return {
+      checkId: check.id,
+      label: check.label,
+      breakpoint: check.breakpoint,
+      passed: outcome.passed,
+      reason: outcome.passed ? undefined : outcome.reason,
+    };
+  } catch (err) {
+    return {
+      checkId: check.id,
+      label: check.label,
+      breakpoint: check.breakpoint,
+      passed: false,
+      reason: err instanceof Error ? err.message : 'Check evaluation failed',
+    };
+  }
+}
+
+async function evaluateWithMeasurer(
+  checks: CheckDefinition[],
+  measure: (width: number, height: number) => Promise<CheckMeasurementContext>,
+): Promise<CheckResult[]> {
+  const contextCache = new Map<number, CheckMeasurementContext>();
+  const results: CheckResult[] = [];
+
+  for (const check of checks) {
+    let ctx = contextCache.get(check.breakpoint);
+    if (!ctx) {
+      ctx = await measure(check.breakpoint, DEFAULT_MEASUREMENT_HEIGHT);
+      contextCache.set(check.breakpoint, ctx);
+    }
+    results.push(evaluateSingleCheck(check, ctx));
+  }
+
+  return results;
+}
+
+export async function runChallengeChecks(
   htmlScaffold: string,
   css: string,
-  fn: (measure: (width: number, height: number) => CheckMeasurementContext) => T,
-): Promise<T> {
+  checks: CheckDefinition[],
+  options?: CheckRunnerOptions,
+): Promise<CheckResult[]> {
+  if (checks.length === 0) return [];
+
+  if (options?.measureAtBreakpoint) {
+    const customMeasure = options.measureAtBreakpoint;
+    return evaluateWithMeasurer(checks, (width, height) =>
+      customMeasure(htmlScaffold, css, width, height),
+    );
+  }
+
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
   iframe.setAttribute('sandbox', 'allow-same-origin');
@@ -40,81 +93,19 @@ async function runWithOffscreenIframe<T>(
       throw new Error('Unable to initialize off-screen measurement Stage');
     }
 
+    // Write synchronously into same-origin contentDocument so ephemeral off-screen checks
+    // execute deterministically without waiting on asynchronous srcdoc navigation events.
     doc.open();
     doc.write(buildStageDocument(htmlScaffold, css));
     doc.close();
 
-    return fn((width, height) => {
+    return await evaluateWithMeasurer(checks, async (width, height) => {
       iframe.style.width = `${width}px`;
       iframe.style.height = `${height}px`;
-      // Force synchronous layout calculation before reading computed styles/rects.
       void doc.body?.offsetWidth;
       return { doc, win, breakpointWidth: width };
     });
   } finally {
     iframe.remove();
   }
-}
-
-export async function runChallengeChecks(
-  htmlScaffold: string,
-  css: string,
-  checks: CheckDefinition[],
-  options?: CheckRunnerOptions,
-): Promise<CheckResult[]> {
-  if (checks.length === 0) return [];
-
-  const evaluateCheck = (
-    check: CheckDefinition,
-    ctx: CheckMeasurementContext,
-  ): CheckResult => {
-    try {
-      const outcome = check.evaluate(ctx);
-      return {
-        checkId: check.id,
-        label: check.label,
-        breakpoint: check.breakpoint,
-        passed: outcome.passed,
-        reason: outcome.passed ? undefined : outcome.reason,
-      };
-    } catch (err) {
-      return {
-        checkId: check.id,
-        label: check.label,
-        breakpoint: check.breakpoint,
-        passed: false,
-        reason: err instanceof Error ? err.message : 'Check evaluation failed',
-      };
-    }
-  };
-
-  if (options?.measureAtBreakpoint) {
-    const contextCache = new Map<string, CheckMeasurementContext>();
-    const results: CheckResult[] = [];
-    for (const check of checks) {
-      const height = check.height ?? DEFAULT_MEASUREMENT_HEIGHT;
-      const cacheKey = `${check.breakpoint}x${height}`;
-      let ctx = contextCache.get(cacheKey);
-      if (!ctx) {
-        ctx = await options.measureAtBreakpoint(htmlScaffold, css, check.breakpoint, height);
-        contextCache.set(cacheKey, ctx);
-      }
-      results.push(evaluateCheck(check, ctx));
-    }
-    return results;
-  }
-
-  return runWithOffscreenIframe(htmlScaffold, css, (measure) => {
-    const contextCache = new Map<string, CheckMeasurementContext>();
-    return checks.map((check) => {
-      const height = check.height ?? DEFAULT_MEASUREMENT_HEIGHT;
-      const cacheKey = `${check.breakpoint}x${height}`;
-      let ctx = contextCache.get(cacheKey);
-      if (!ctx) {
-        ctx = measure(check.breakpoint, height);
-        contextCache.set(cacheKey, ctx);
-      }
-      return evaluateCheck(check, ctx);
-    });
-  });
 }

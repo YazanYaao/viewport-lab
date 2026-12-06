@@ -203,7 +203,10 @@ describe('viewport-lab workspace shell', () => {
     // Visible Stage dimensions stay at 375 × 560 px and no hidden measurement iframe leaks.
     expect(screen.getByText('375 × 560 px')).toBeInTheDocument();
     expect(document.querySelectorAll('iframe')).toHaveLength(1);
-    expect(screen.getAllByTestId(/^check-result-/)).toHaveLength(3);
+    const checkItems = screen.getAllByTestId(/^check-result-/);
+    expect(checkItems).toHaveLength(3);
+    expect(screen.getByTestId('checks-panel')).toHaveTextContent('Breakpoint: 375px');
+    expect(screen.getByTestId('checks-panel')).toHaveTextContent('Breakpoint: 1280px');
   });
 
   it('toggles Target Preview in the visible Stage without overwriting the learner CSS draft', async () => {

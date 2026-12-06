@@ -206,12 +206,12 @@ export function StageFirstWorkspace() {
                   )}
                 </div>
                 <ul className="space-y-1.5">
-                  {activeChallenge.checks.map((chk) => {
-                    const result = checkResults?.find((r) => r.checkId === chk.id);
+                  {activeChallenge.checks.map((check) => {
+                    const result = checkResults?.find((r) => r.checkId === check.id);
                     return (
                       <li
-                        key={chk.id}
-                        data-testid={`check-result-${chk.id}`}
+                        key={check.id}
+                        data-testid={`check-result-${check.id}`}
                         className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2 text-[11px]"
                       >
                         {result?.passed === true ? (
@@ -224,9 +224,9 @@ export function StageFirstWorkspace() {
                           />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="text-slate-200">{chk.label}</div>
+                          <div className="text-slate-200">{check.label}</div>
                           <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                            Breakpoint: {chk.breakpoint}px
+                            Breakpoint: {check.breakpoint}px
                           </div>
                           {result?.passed === false && result.reason && (
                             <div className="mt-1 text-[10px] text-rose-300">{result.reason}</div>
