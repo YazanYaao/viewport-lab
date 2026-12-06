@@ -1,9 +1,7 @@
 import { useRef, useState } from 'react';
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Circle,
   Code2,
   Eye,
   Grid,
@@ -27,13 +25,21 @@ import {
 import { VisualControlsPanel } from '../editor/VisualControlsPanel';
 import { BREAKPOINT_PRESETS, type StageDimensions } from '../stage/breakpoints';
 import { Stage } from '../stage/Stage';
+import { ChallengePopover } from './ChallengePopover';
 
 const INITIAL_PRESET = BREAKPOINT_PRESETS[1];
 
+function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
 export function StageFirstWorkspace() {
   const [mode, setMode] = useState<WorkspaceMode>('challenge');
-  const [moduleId, setModuleId] = useState<ModuleId>('flexbox');
+  const [challengeModuleId, setChallengeModuleId] = useState<ModuleId>('flexbox');
   const [challengeId, setChallengeId] = useState<string>(CHALLENGES[0].id);
+  const [sandboxModuleId, setSandboxModuleId] = useState<ModuleId>('flexbox');
   const [cssDrafts, setCssDrafts] = useState<Record<string, string>>({});
   const [sandboxCssDrafts, setSandboxCssDrafts] = useState<Record<string, string>>({});
   const [sandboxHtmlDrafts, setSandboxHtmlDrafts] = useState<Record<string, string>>({});
@@ -50,42 +56,51 @@ export function StageFirstWorkspace() {
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const lastValidControlsRef = useRef<Record<string, VisualControlsState>>({});
 
+  const activeModuleId = mode === 'challenge' ? challengeModuleId : sandboxModuleId;
+
   const activeChallenge =
     CHALLENGES.find((c) => c.id === challengeId) ??
-    CHALLENGES.find((c) => c.moduleId === moduleId) ??
+    CHALLENGES.find((c) => c.moduleId === challengeModuleId) ??
     CHALLENGES[0];
 
   const activeScaffold =
-    SANDBOX_SCAFFOLDS.find((s) => s.moduleId === moduleId) ?? SANDBOX_SCAFFOLDS[0];
+    SANDBOX_SCAFFOLDS.find((s) => s.moduleId === sandboxModuleId) ?? SANDBOX_SCAFFOLDS[0];
 
-  const moduleChallenges = CHALLENGES.filter((c) => c.moduleId === moduleId);
+  const moduleChallenges = CHALLENGES.filter((c) => c.moduleId === challengeModuleId);
 
   const activeCss =
     mode === 'challenge'
       ? (cssDrafts[activeChallenge.id] ?? activeChallenge.starterCss)
-      : (sandboxCssDrafts[activeScaffold.id] ?? activeScaffold.starterCss);
+      : (sandboxCssDrafts[activeScaffold.moduleId] ?? activeScaffold.starterCss);
 
   const activeHtml =
     mode === 'challenge'
       ? activeChallenge.htmlScaffold
-      : (sandboxHtmlDrafts[activeScaffold.id] ?? activeScaffold.htmlScaffold);
+      : (sandboxHtmlDrafts[activeScaffold.moduleId] ?? activeScaffold.htmlScaffold);
 
   const stageCss =
     mode === 'challenge' && showTargetPreview ? activeChallenge.targetCss : activeCss;
 
-  const controlsCacheKey =
-    mode === 'challenge' ? `challenge:${activeChallenge.id}` : `sandbox:${activeScaffold.id}`;
-  const fallbackControls = lastValidControlsRef.current[controlsCacheKey] ?? DEFAULT_CONTROLS;
+  const workspaceItemKey =
+    mode === 'challenge'
+      ? `challenge:${activeChallenge.id}`
+      : `sandbox:${activeScaffold.moduleId}`;
+
+  const fallbackControls = lastValidControlsRef.current[workspaceItemKey] ?? DEFAULT_CONTROLS;
   const { controls, diagnostics } = parseVisualControls(activeCss, fallbackControls);
   const hasSyntaxError = diagnostics.length > 0;
   if (!hasSyntaxError) {
-    lastValidControlsRef.current[controlsCacheKey] = controls;
+    lastValidControlsRef.current[workspaceItemKey] = controls;
   }
 
   const passedCount = checkResults ? checkResults.filter((r) => r.passed).length : 0;
 
   const handleSelectModule = (nextModuleId: ModuleId) => {
-    setModuleId(nextModuleId);
+    if (mode === 'sandbox') {
+      setSandboxModuleId(nextModuleId);
+      return;
+    }
+    setChallengeModuleId(nextModuleId);
     const firstChallenge = CHALLENGES.find((c) => c.moduleId === nextModuleId);
     if (firstChallenge) {
       setChallengeId(firstChallenge.id);
@@ -97,14 +112,10 @@ export function StageFirstWorkspace() {
   const handleSelectChallenge = (nextChallengeId: string) => {
     const found = CHALLENGES.find((c) => c.id === nextChallengeId);
     if (!found) return;
-    setModuleId(found.moduleId);
+    setChallengeModuleId(found.moduleId);
     setChallengeId(found.id);
     setCheckResults(null);
     setShowTargetPreview(false);
-  };
-
-  const handleSelectScaffold = (nextScaffoldId: ModuleId) => {
-    setModuleId(nextScaffoldId);
   };
 
   const handleModeChange = (nextMode: WorkspaceMode) => {
@@ -120,39 +131,26 @@ export function StageFirstWorkspace() {
       setCssDrafts((prev) => ({ ...prev, [activeChallenge.id]: nextCss }));
       setCheckResults(null);
     } else {
-      setSandboxCssDrafts((prev) => ({ ...prev, [activeScaffold.id]: nextCss }));
+      setSandboxCssDrafts((prev) => ({ ...prev, [activeScaffold.moduleId]: nextCss }));
     }
   };
 
   const handleHtmlChange = (nextHtml: string) => {
     if (mode !== 'sandbox') return;
-    setSandboxHtmlDrafts((prev) => ({ ...prev, [activeScaffold.id]: nextHtml }));
+    setSandboxHtmlDrafts((prev) => ({ ...prev, [activeScaffold.moduleId]: nextHtml }));
   };
 
   const handleControlPatch = (patch: Partial<VisualControlsState>) => {
-    const nextCss = applyControlPatchToCss(activeCss, patch);
-    handleCssChange(nextCss);
+    handleCssChange(applyControlPatchToCss(activeCss, patch));
   };
 
   const handleReset = () => {
     if (mode === 'challenge') {
-      setCssDrafts((prev) => {
-        const next = { ...prev };
-        delete next[activeChallenge.id];
-        return next;
-      });
+      setCssDrafts((prev) => omitKey(prev, activeChallenge.id));
       setCheckResults(null);
     } else {
-      setSandboxCssDrafts((prev) => {
-        const next = { ...prev };
-        delete next[activeScaffold.id];
-        return next;
-      });
-      setSandboxHtmlDrafts((prev) => {
-        const next = { ...prev };
-        delete next[activeScaffold.id];
-        return next;
-      });
+      setSandboxCssDrafts((prev) => omitKey(prev, activeScaffold.moduleId));
+      setSandboxHtmlDrafts((prev) => omitKey(prev, activeScaffold.moduleId));
     }
   };
 
@@ -189,7 +187,7 @@ export function StageFirstWorkspace() {
             <span className="text-slate-700">|</span>
             <select
               aria-label="Select Module"
-              value={moduleId}
+              value={activeModuleId}
               onChange={(e) => handleSelectModule(e.target.value as ModuleId)}
               className="bg-transparent text-xs font-semibold text-slate-100 focus:outline-none"
             >
@@ -249,12 +247,12 @@ export function StageFirstWorkspace() {
             ) : (
               <select
                 aria-label="Select Scaffold"
-                value={activeScaffold.id}
-                onChange={(e) => handleSelectScaffold(e.target.value as ModuleId)}
+                value={activeScaffold.moduleId}
+                onChange={(e) => setSandboxModuleId(e.target.value as ModuleId)}
                 className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-amber-200 focus:outline-none"
               >
                 {SANDBOX_SCAFFOLDS.map((scaffold) => (
-                  <option key={scaffold.id} value={scaffold.id} className="bg-slate-900">
+                  <option key={scaffold.moduleId} value={scaffold.moduleId} className="bg-slate-900">
                     {scaffold.title}
                   </option>
                 ))}
@@ -263,79 +261,13 @@ export function StageFirstWorkspace() {
           </div>
 
           {mode === 'challenge' && challengeDetailsOpen && (
-            <div className="mt-2 w-96 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-sky-300">
-                    {activeChallenge.title}
-                  </span>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-                    {activeChallenge.difficulty}
-                  </span>
-                </div>
-                <select
-                  aria-label="Select Challenge"
-                  value={activeChallenge.id}
-                  onChange={(e) => handleSelectChallenge(e.target.value)}
-                  className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300"
-                >
-                  {moduleChallenges.map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      {ch.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="mb-2 text-xs leading-relaxed text-slate-300">
-                {activeChallenge.summary}
-              </p>
-              <p className="mb-3 rounded-lg border border-sky-500/20 bg-sky-500/5 p-2.5 text-[11px] leading-relaxed text-sky-100">
-                <strong className="font-semibold text-sky-300">Goal:</strong> {activeChallenge.goal}
-              </p>
-
-              {/* Checks list */}
-              <div data-testid="checks-panel" className="space-y-2">
-                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <span>Checks</span>
-                  {checkResults && (
-                    <span className="font-mono text-sky-300">
-                      {passedCount}/{checkResults.length} passed
-                    </span>
-                  )}
-                </div>
-                <ul className="space-y-1.5">
-                  {activeChallenge.checks.map((check) => {
-                    const result = checkResults?.find((r) => r.checkId === check.id);
-                    return (
-                      <li
-                        key={check.id}
-                        data-testid={`check-result-${check.id}`}
-                        className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2 text-[11px]"
-                      >
-                        {result?.passed === true ? (
-                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                        ) : (
-                          <Circle
-                            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                              result?.passed === false ? 'text-rose-400' : 'text-slate-600'
-                            }`}
-                          />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="text-slate-200">{check.label}</div>
-                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                            Breakpoint: {check.breakpoint}px
-                          </div>
-                          {result?.passed === false && result.reason && (
-                            <div className="mt-1 text-[10px] text-rose-300">{result.reason}</div>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </div>
+            <ChallengePopover
+              challenge={activeChallenge}
+              moduleChallenges={moduleChallenges}
+              checkResults={checkResults}
+              passedCount={passedCount}
+              onSelectChallenge={handleSelectChallenge}
+            />
           )}
         </div>
 
@@ -496,7 +428,7 @@ export function StageFirstWorkspace() {
             <div className="col-span-8 min-h-0">
               {editorTab === 'css' ? (
                 <CodeMirrorEditor
-                  key={`${controlsCacheKey}-css`}
+                  key={`${workspaceItemKey}:css`}
                   language="css"
                   value={activeCss}
                   onChange={handleCssChange}
@@ -506,7 +438,7 @@ export function StageFirstWorkspace() {
                 />
               ) : (
                 <CodeMirrorEditor
-                  key={`${controlsCacheKey}-html-${mode}`}
+                  key={`${workspaceItemKey}:html`}
                   language="html"
                   value={activeHtml}
                   onChange={handleHtmlChange}

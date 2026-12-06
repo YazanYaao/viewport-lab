@@ -362,8 +362,10 @@ describe('viewport-lab workspace shell', () => {
     expect(getStageSrcDoc()).toContain('container-type: inline-size');
     expect(getStageSrcDoc()).not.toContain('Temporary Edit');
 
-    // Switch back to Challenge mode: Challenge CSS draft preserved & HTML locked
+    // Switch back to Challenge mode: Challenge Module, Challenge selection, and CSS draft all stay in sync
     fireEvent.click(screen.getByRole('button', { name: /^challenge$/i }));
+    expect(screen.getByRole('combobox', { name: /select module/i })).toHaveValue('flexbox');
+    expect(screen.getByRole('button', { name: /flexbox card row/i })).toBeInTheDocument();
     expect(getStageSrcDoc()).toContain('gap: 30px;');
     expect(screen.getByRole('button', { name: /check solution/i })).toBeInTheDocument();
 

@@ -10,10 +10,8 @@ export const MODULES: ModuleDefinition[] = [
 
 export const SANDBOX_SCAFFOLDS: SandboxScaffold[] = [
   {
-    id: 'flexbox',
     moduleId: 'flexbox',
     title: 'Flexbox Card Strip',
-    description: 'Experiment freely with flex-direction, wrapping, alignment, and gaps.',
     htmlScaffold: `<main class="page">
   <header class="hero">
     <span class="tag">Sandbox · Flexbox</span>
@@ -52,10 +50,8 @@ export const SANDBOX_SCAFFOLDS: SandboxScaffold[] = [
 .card p { margin: 0; font-size: 13px; color: #94a3b8; line-height: 1.45; }`,
   },
   {
-    id: 'grid',
     moduleId: 'grid',
     title: 'CSS Grid Page Shell',
-    description: 'Explore responsive grid tracks, template areas, and auto-fit grids.',
     htmlScaffold: `<main class="grid-shell">
   <header class="box header">Header</header>
   <aside class="box sidebar">Sidebar</aside>
@@ -88,10 +84,8 @@ export const SANDBOX_SCAFFOLDS: SandboxScaffold[] = [
 }`,
   },
   {
-    id: 'media-queries',
     moduleId: 'media-queries',
     title: 'Media Query Navbar',
-    description: 'Test mobile-first @media Breakpoints on a responsive navigation bar.',
     htmlScaffold: `<nav class="navbar">
   <span class="brand">viewport-lab</span>
   <div class="links">
@@ -121,10 +115,8 @@ export const SANDBOX_SCAFFOLDS: SandboxScaffold[] = [
 }`,
   },
   {
-    id: 'container-queries',
     moduleId: 'container-queries',
     title: 'Container-Aware Card',
-    description: 'Experiment with @container queries independent of viewport dimensions.',
     htmlScaffold: `<div class="card-container">
   <article class="profile-card">
     <div class="avatar">VL</div>
@@ -163,10 +155,8 @@ export const SANDBOX_SCAFFOLDS: SandboxScaffold[] = [
 }`,
   },
   {
-    id: 'fluid-units',
     moduleId: 'fluid-units',
     title: 'Fluid Clamp Hero',
-    description: 'Scale typography and spacing continuously with clamp(), vw, and dvh.',
     htmlScaffold: `<section class="fluid-hero">
   <span class="eyebrow">Fluid Scale</span>
   <h1>Typography that breathes with the Stage.</h1>

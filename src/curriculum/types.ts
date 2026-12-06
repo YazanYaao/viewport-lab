@@ -13,10 +13,8 @@ export interface ModuleDefinition {
 }
 
 export interface SandboxScaffold {
-  id: ModuleId;
   moduleId: ModuleId;
   title: string;
-  description: string;
   htmlScaffold: string;
   starterCss: string;
 }
