@@ -15,9 +15,9 @@ import {
   Tablet,
 } from 'lucide-react';
 import { runChallengeChecks } from '../checks/checkRunner';
-import { CHALLENGES, MODULES } from '../curriculum/curriculum';
-import type { CheckResult, ModuleId } from '../curriculum/types';
-import { CodeMirrorCssEditor } from '../editor/CodeMirrorCssEditor';
+import { CHALLENGES, MODULES, SANDBOX_SCAFFOLDS } from '../curriculum/curriculum';
+import type { CheckResult, ModuleId, WorkspaceMode } from '../curriculum/types';
+import { CodeMirrorEditor } from '../editor/CodeMirrorEditor';
 import {
   applyControlPatchToCss,
   DEFAULT_CONTROLS,
@@ -31,9 +31,13 @@ import { Stage } from '../stage/Stage';
 const INITIAL_PRESET = BREAKPOINT_PRESETS[1];
 
 export function StageFirstWorkspace() {
+  const [mode, setMode] = useState<WorkspaceMode>('challenge');
   const [moduleId, setModuleId] = useState<ModuleId>('flexbox');
   const [challengeId, setChallengeId] = useState<string>(CHALLENGES[0].id);
   const [cssDrafts, setCssDrafts] = useState<Record<string, string>>({});
+  const [sandboxCssDrafts, setSandboxCssDrafts] = useState<Record<string, string>>({});
+  const [sandboxHtmlDrafts, setSandboxHtmlDrafts] = useState<Record<string, string>>({});
+  const [editorTab, setEditorTab] = useState<'css' | 'html'>('css');
   const [stageSize, setStageSize] = useState<StageDimensions>({
     width: INITIAL_PRESET.width,
     height: INITIAL_PRESET.height,
@@ -51,16 +55,31 @@ export function StageFirstWorkspace() {
     CHALLENGES.find((c) => c.moduleId === moduleId) ??
     CHALLENGES[0];
 
-  const moduleChallenges = CHALLENGES.filter((c) => c.moduleId === moduleId);
-  const activeCss = cssDrafts[activeChallenge.id] ?? activeChallenge.starterCss;
-  const stageCss = showTargetPreview ? activeChallenge.targetCss : activeCss;
+  const activeScaffold =
+    SANDBOX_SCAFFOLDS.find((s) => s.moduleId === moduleId) ?? SANDBOX_SCAFFOLDS[0];
 
-  const fallbackControls =
-    lastValidControlsRef.current[activeChallenge.id] ?? DEFAULT_CONTROLS;
+  const moduleChallenges = CHALLENGES.filter((c) => c.moduleId === moduleId);
+
+  const activeCss =
+    mode === 'challenge'
+      ? (cssDrafts[activeChallenge.id] ?? activeChallenge.starterCss)
+      : (sandboxCssDrafts[activeScaffold.id] ?? activeScaffold.starterCss);
+
+  const activeHtml =
+    mode === 'challenge'
+      ? activeChallenge.htmlScaffold
+      : (sandboxHtmlDrafts[activeScaffold.id] ?? activeScaffold.htmlScaffold);
+
+  const stageCss =
+    mode === 'challenge' && showTargetPreview ? activeChallenge.targetCss : activeCss;
+
+  const controlsCacheKey =
+    mode === 'challenge' ? `challenge:${activeChallenge.id}` : `sandbox:${activeScaffold.id}`;
+  const fallbackControls = lastValidControlsRef.current[controlsCacheKey] ?? DEFAULT_CONTROLS;
   const { controls, diagnostics } = parseVisualControls(activeCss, fallbackControls);
   const hasSyntaxError = diagnostics.length > 0;
   if (!hasSyntaxError) {
-    lastValidControlsRef.current[activeChallenge.id] = controls;
+    lastValidControlsRef.current[controlsCacheKey] = controls;
   }
 
   const passedCount = checkResults ? checkResults.filter((r) => r.passed).length : 0;
@@ -84,9 +103,30 @@ export function StageFirstWorkspace() {
     setShowTargetPreview(false);
   };
 
+  const handleSelectScaffold = (nextScaffoldId: ModuleId) => {
+    setModuleId(nextScaffoldId);
+  };
+
+  const handleModeChange = (nextMode: WorkspaceMode) => {
+    setMode(nextMode);
+    if (nextMode === 'sandbox') {
+      setShowTargetPreview(false);
+      setChallengeDetailsOpen(false);
+    }
+  };
+
   const handleCssChange = (nextCss: string) => {
-    setCssDrafts((prev) => ({ ...prev, [activeChallenge.id]: nextCss }));
-    setCheckResults(null);
+    if (mode === 'challenge') {
+      setCssDrafts((prev) => ({ ...prev, [activeChallenge.id]: nextCss }));
+      setCheckResults(null);
+    } else {
+      setSandboxCssDrafts((prev) => ({ ...prev, [activeScaffold.id]: nextCss }));
+    }
+  };
+
+  const handleHtmlChange = (nextHtml: string) => {
+    if (mode !== 'sandbox') return;
+    setSandboxHtmlDrafts((prev) => ({ ...prev, [activeScaffold.id]: nextHtml }));
   };
 
   const handleControlPatch = (patch: Partial<VisualControlsState>) => {
@@ -94,16 +134,30 @@ export function StageFirstWorkspace() {
     handleCssChange(nextCss);
   };
 
-  const handleResetCss = () => {
-    setCssDrafts((prev) => {
-      const next = { ...prev };
-      delete next[activeChallenge.id];
-      return next;
-    });
-    setCheckResults(null);
+  const handleReset = () => {
+    if (mode === 'challenge') {
+      setCssDrafts((prev) => {
+        const next = { ...prev };
+        delete next[activeChallenge.id];
+        return next;
+      });
+      setCheckResults(null);
+    } else {
+      setSandboxCssDrafts((prev) => {
+        const next = { ...prev };
+        delete next[activeScaffold.id];
+        return next;
+      });
+      setSandboxHtmlDrafts((prev) => {
+        const next = { ...prev };
+        delete next[activeScaffold.id];
+        return next;
+      });
+    }
   };
 
   const handleRunChecks = async () => {
+    if (mode !== 'challenge') return;
     setIsChecking(true);
     try {
       const results = await runChallengeChecks(
@@ -148,25 +202,67 @@ export function StageFirstWorkspace() {
 
             <span className="text-slate-700">|</span>
 
-            <button
-              type="button"
-              onClick={() => setChallengeDetailsOpen(!challengeDetailsOpen)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
-            >
-              <span>{activeChallenge.title}</span>
-              {checkResults && (
-                <span
-                  className={`font-mono ${
-                    passedCount === checkResults.length ? 'text-emerald-400' : 'text-amber-300'
-                  }`}
-                >
-                  {passedCount}/{checkResults.length}
-                </span>
-              )}
-            </button>
+            <div className="flex items-center gap-0.5 rounded-full bg-slate-950 p-0.5">
+              <button
+                type="button"
+                aria-pressed={mode === 'challenge'}
+                onClick={() => handleModeChange('challenge')}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  mode === 'challenge'
+                    ? 'bg-sky-500/20 text-sky-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Challenge
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'sandbox'}
+                onClick={() => handleModeChange('sandbox')}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  mode === 'sandbox'
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Sandbox
+              </button>
+            </div>
+
+            {mode === 'challenge' ? (
+              <button
+                type="button"
+                onClick={() => setChallengeDetailsOpen(!challengeDetailsOpen)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+              >
+                <span>{activeChallenge.title}</span>
+                {checkResults && (
+                  <span
+                    className={`font-mono ${
+                      passedCount === checkResults.length ? 'text-emerald-400' : 'text-amber-300'
+                    }`}
+                  >
+                    {passedCount}/{checkResults.length}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <select
+                aria-label="Select Scaffold"
+                value={activeScaffold.id}
+                onChange={(e) => handleSelectScaffold(e.target.value as ModuleId)}
+                className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-amber-200 focus:outline-none"
+              >
+                {SANDBOX_SCAFFOLDS.map((scaffold) => (
+                  <option key={scaffold.id} value={scaffold.id} className="bg-slate-900">
+                    {scaffold.title}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
-          {challengeDetailsOpen && (
+          {mode === 'challenge' && challengeDetailsOpen && (
             <div className="mt-2 w-96 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -243,7 +339,7 @@ export function StageFirstWorkspace() {
           )}
         </div>
 
-        {/* Floating Breakpoint Presets, Target Preview & Check Solution Dock */}
+        {/* Floating Breakpoint Presets, Overlay & Challenge Actions Dock */}
         <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/95 px-2.5 py-1.5 shadow-xl backdrop-blur">
           <div role="group" aria-label="Breakpoint presets" className="flex items-center gap-1">
             {BREAKPOINT_PRESETS.map((preset) => {
@@ -290,29 +386,33 @@ export function StageFirstWorkspace() {
             <span>Overlay</span>
           </button>
 
-          <button
-            type="button"
-            aria-pressed={showTargetPreview}
-            onClick={() => setShowTargetPreview(!showTargetPreview)}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
-              showTargetPreview
-                ? 'bg-emerald-500/20 font-semibold text-emerald-300'
-                : 'text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>Target Preview</span>
-          </button>
+          {mode === 'challenge' && (
+            <>
+              <button
+                type="button"
+                aria-pressed={showTargetPreview}
+                onClick={() => setShowTargetPreview(!showTargetPreview)}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
+                  showTargetPreview
+                    ? 'bg-emerald-500/20 font-semibold text-emerald-300'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Target Preview</span>
+              </button>
 
-          <button
-            type="button"
-            disabled={isChecking}
-            onClick={() => void handleRunChecks()}
-            className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
-          >
-            <Play className="h-3 w-3 fill-current" />
-            <span>{isChecking ? 'Checking…' : 'Check Solution'}</span>
-          </button>
+              <button
+                type="button"
+                disabled={isChecking}
+                onClick={() => void handleRunChecks()}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span>{isChecking ? 'Checking…' : 'Check Solution'}</span>
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -320,7 +420,7 @@ export function StageFirstWorkspace() {
       <main className="flex min-h-0 flex-1 items-start overflow-auto px-6 py-4">
         <div className="mx-auto w-fit">
           <Stage
-            html={activeChallenge.htmlScaffold}
+            html={activeHtml}
             css={stageCss}
             width={stageSize.width}
             height={stageSize.height}
@@ -330,26 +430,57 @@ export function StageFirstWorkspace() {
         </div>
       </main>
 
-      {/* Collapsible Bottom CSS Workbench Drawer */}
+      {/* Collapsible Bottom Workbench Drawer */}
       <section className="z-10 shrink-0 border-t border-slate-800 bg-slate-900/95 backdrop-blur">
         <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-1.5">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(!drawerOpen)}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 hover:text-white"
-          >
-            {drawerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-            <Code2 className="h-3.5 w-3.5 text-sky-400" />
-            <span>Workbench (Visual Controls + CSS Editor)</span>
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(!drawerOpen)}
+              className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 hover:text-white"
+            >
+              {drawerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+              <Code2 className="h-3.5 w-3.5 text-sky-400" />
+              <span>Workbench</span>
+            </button>
+
+            <div role="tablist" aria-label="Editor tabs" className="flex items-center gap-1 text-[11px]">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={editorTab === 'css'}
+                onClick={() => setEditorTab('css')}
+                className={`rounded px-2 py-0.5 font-mono transition-colors ${
+                  editorTab === 'css'
+                    ? 'bg-slate-800 text-sky-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                CSS
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={editorTab === 'html'}
+                onClick={() => setEditorTab('html')}
+                className={`rounded px-2 py-0.5 font-mono transition-colors ${
+                  editorTab === 'html'
+                    ? 'bg-slate-800 text-amber-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {mode === 'challenge' ? 'HTML (Read-Only)' : 'HTML'}
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"
-            onClick={handleResetCss}
+            onClick={handleReset}
             className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200"
           >
             <RotateCcw className="h-3 w-3" />
-            Reset CSS
+            <span>{mode === 'challenge' ? 'Reset CSS' : 'Reset'}</span>
           </button>
         </div>
 
@@ -363,11 +494,27 @@ export function StageFirstWorkspace() {
               />
             </div>
             <div className="col-span-8 min-h-0">
-              <CodeMirrorCssEditor
-                value={activeCss}
-                onChange={handleCssChange}
-                diagnosticMessage={diagnostics[0]?.message}
-              />
+              {editorTab === 'css' ? (
+                <CodeMirrorEditor
+                  key={`${controlsCacheKey}-css`}
+                  language="css"
+                  value={activeCss}
+                  onChange={handleCssChange}
+                  ariaLabel="CSS Editor"
+                  testId="codemirror-css-editor"
+                  diagnosticMessage={diagnostics[0]?.message}
+                />
+              ) : (
+                <CodeMirrorEditor
+                  key={`${controlsCacheKey}-html-${mode}`}
+                  language="html"
+                  value={activeHtml}
+                  onChange={handleHtmlChange}
+                  readOnly={mode === 'challenge'}
+                  ariaLabel="HTML Editor"
+                  testId="codemirror-html-editor"
+                />
+              )}
             </div>
           </div>
         )}

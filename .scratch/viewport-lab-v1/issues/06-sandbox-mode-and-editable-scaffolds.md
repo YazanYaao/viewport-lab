@@ -4,8 +4,8 @@
 
 **Blocked by:** 02 (Resizable `<iframe>` Stage & Breakpoint Presets), 03 (CodeMirror 6 Editor & Bidirectional CSS Sync)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Switching to **Sandbox** mode unlocks editable HTML alongside CSS in **CodeMirror 6** and hides **Challenge**-only **Checks** and **Target Preview**.
-- [ ] Selecting a **Module** in **Sandbox** loads its default **Scaffold** HTML and CSS, and **Reset** restores the original starter state.
-- [ ] Automated tests verify switching between **Challenge** and **Sandbox** modes, editing HTML/CSS live, and resetting **Scaffolds**.
+- [x] Switching to **Sandbox** mode unlocks editable HTML alongside CSS in **CodeMirror 6** and hides **Challenge**-only **Checks** and **Target Preview**.
+- [x] Selecting a **Module** in **Sandbox** loads its default **Scaffold** HTML and CSS, and **Reset** restores the original starter state.
+- [x] Automated tests verify switching between **Challenge** and **Sandbox** modes, editing HTML/CSS live, and resetting **Scaffolds**.

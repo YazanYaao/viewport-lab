@@ -284,4 +284,91 @@ describe('viewport-lab workspace shell', () => {
     expect(overlayBtn).toHaveAttribute('aria-pressed', 'false');
     expect(getStageSrcDoc()).not.toContain('data-viewport-overlay');
   });
+
+  it('switches to Sandbox mode, hides Challenge-only controls, and edits HTML/CSS live while keeping Stage size and Overlay', async () => {
+    render(<App />);
+
+    // Set Stage to Mobile 375px and enable Overlay before entering Sandbox
+    fireEvent.click(screen.getByRole('button', { name: /mobile/i }));
+    fireEvent.click(screen.getByRole('button', { name: /overlay/i }));
+    expect(screen.getByText('375 × 560 px')).toBeInTheDocument();
+
+    const sandboxBtn = screen.getByRole('button', { name: /^sandbox$/i });
+    fireEvent.click(sandboxBtn);
+
+    expect(sandboxBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /check solution/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /target preview/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /select scaffold/i })).toBeInTheDocument();
+
+    // Stage dimensions and Overlay remain preserved
+    expect(screen.getByText('375 × 560 px')).toBeInTheDocument();
+    expect(getStageSrcDoc()).toContain('data-viewport-overlay="true"');
+
+    // Edit CSS in Sandbox
+    const cssEditor = screen.getByRole('textbox', { name: /css editor/i });
+    cssEditor.textContent = '.sandbox-box { gap: 40px; }';
+    fireEvent.input(cssEditor);
+    await waitFor(() => {
+      expect(getStageSrcDoc()).toContain('.sandbox-box { gap: 40px; }');
+    });
+
+    // Switch to HTML tab and edit HTML in Sandbox
+    fireEvent.click(screen.getByRole('tab', { name: /html/i }));
+    const htmlEditor = screen.getByRole('textbox', { name: /html editor/i });
+    htmlEditor.textContent = '<section class="custom-sandbox">Hello Sandbox</section>';
+    fireEvent.input(htmlEditor);
+    await waitFor(() => {
+      expect(getStageSrcDoc()).toContain('Hello Sandbox');
+    });
+  });
+
+  it('switches among the 5 Module Scaffolds, resets Sandbox HTML/CSS, and preserves Challenge state', async () => {
+    render(<App />);
+
+    // Customize Challenge CSS first
+    fireEvent.change(screen.getByRole('slider', { name: /^gap$/i }), { target: { value: '30' } });
+    expect(getStageSrcDoc()).toContain('gap: 30px;');
+
+    // Enter Sandbox and switch through Module Scaffolds
+    fireEvent.click(screen.getByRole('button', { name: /^sandbox$/i }));
+    const scaffoldSelect = screen.getByRole('combobox', { name: /select scaffold/i });
+    expect(scaffoldSelect.querySelectorAll('option')).toHaveLength(5);
+
+    fireEvent.change(scaffoldSelect, { target: { value: 'container-queries' } });
+    expect(getStageSrcDoc()).toContain('Container-Aware Card');
+
+    // Modify both HTML and CSS, then click Reset
+    fireEvent.click(screen.getByRole('tab', { name: /html/i }));
+    const htmlEditor = screen.getByRole('textbox', { name: /html editor/i });
+    htmlEditor.textContent = '<div>Temporary Edit</div>';
+    fireEvent.input(htmlEditor);
+    await waitFor(() => {
+      expect(getStageSrcDoc()).toContain('Temporary Edit');
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /css/i }));
+    const cssEditor = screen.getByRole('textbox', { name: /css editor/i });
+    cssEditor.textContent = '.temp { color: red; }';
+    fireEvent.input(cssEditor);
+    await waitFor(() => {
+      expect(getStageSrcDoc()).toContain('.temp { color: red; }');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^reset$/i }));
+    await waitFor(() => {
+      expect(getStageSrcDoc()).toContain('Container-Aware Card');
+    });
+    expect(getStageSrcDoc()).toContain('container-type: inline-size');
+    expect(getStageSrcDoc()).not.toContain('Temporary Edit');
+
+    // Switch back to Challenge mode: Challenge CSS draft preserved & HTML locked
+    fireEvent.click(screen.getByRole('button', { name: /^challenge$/i }));
+    expect(getStageSrcDoc()).toContain('gap: 30px;');
+    expect(screen.getByRole('button', { name: /check solution/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /html/i }));
+    const readOnlyHtml = screen.getByRole('textbox', { name: /html editor/i });
+    expect(readOnlyHtml).toHaveAttribute('aria-readonly', 'true');
+  });
 });

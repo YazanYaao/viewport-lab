@@ -1,15 +1,20 @@
 import { useEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { css as cssLang } from '@codemirror/lang-css';
+import { html as htmlLang } from '@codemirror/lang-html';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { linter, type Diagnostic } from '@codemirror/lint';
 import { Annotation, EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { findCssSyntaxDiagnostics } from './cssSync';
 
-interface CodeMirrorCssEditorProps {
+interface CodeMirrorEditorProps {
+  language: 'css' | 'html';
   value: string;
   onChange: (nextValue: string) => void;
+  readOnly?: boolean;
+  ariaLabel: string;
+  testId: string;
   diagnosticMessage?: string;
 }
 
@@ -56,7 +61,10 @@ const cssSyntaxLinter = linter((view) => {
   );
 });
 
-function computeMinimalDiff(current: string, next: string): { from: number; to: number; insert: string } {
+function computeMinimalDiff(
+  current: string,
+  next: string,
+): { from: number; to: number; insert: string } {
   let prefix = 0;
   const minLen = Math.min(current.length, next.length);
   while (prefix < minLen && current[prefix] === next[prefix]) {
@@ -65,7 +73,11 @@ function computeMinimalDiff(current: string, next: string): { from: number; to: 
 
   let currentEnd = current.length;
   let nextEnd = next.length;
-  while (currentEnd > prefix && nextEnd > prefix && current[currentEnd - 1] === next[nextEnd - 1]) {
+  while (
+    currentEnd > prefix &&
+    nextEnd > prefix &&
+    current[currentEnd - 1] === next[nextEnd - 1]
+  ) {
     currentEnd--;
     nextEnd--;
   }
@@ -77,11 +89,15 @@ function computeMinimalDiff(current: string, next: string): { from: number; to: 
   };
 }
 
-export function CodeMirrorCssEditor({
+export function CodeMirrorEditor({
+  language,
   value,
   onChange,
+  readOnly = false,
+  ariaLabel,
+  testId,
   diagnosticMessage,
-}: CodeMirrorCssEditorProps) {
+}: CodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -91,27 +107,34 @@ export function CodeMirrorCssEditor({
     const parent = hostRef.current;
     if (!parent) return;
 
-    const state = EditorState.create({
-      doc: value,
-      extensions: [
-        history(),
-        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-        cssLang(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        darkEditorTheme,
-        cssSyntaxLinter,
-        EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': 'CSS Editor' }),
-        EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return;
-          const isExternal = update.transactions.some((tr) => tr.annotation(externalSyncAnnotation));
-          if (!isExternal) {
-            onChangeRef.current(update.state.doc.toString());
-          }
-        }),
-      ],
-    });
+    const extensions = [
+      history(),
+      keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+      language === 'css' ? cssLang() : htmlLang(),
+      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+      darkEditorTheme,
+      EditorView.lineWrapping,
+      EditorState.readOnly.of(readOnly),
+      EditorView.editable.of(!readOnly),
+      EditorView.contentAttributes.of({
+        role: 'textbox',
+        'aria-label': ariaLabel,
+        'aria-readonly': readOnly ? 'true' : 'false',
+      }),
+      EditorView.updateListener.of((update) => {
+        if (!update.docChanged || readOnly) return;
+        const isExternal = update.transactions.some((tr) => tr.annotation(externalSyncAnnotation));
+        if (!isExternal) {
+          onChangeRef.current(update.state.doc.toString());
+        }
+      }),
+    ];
 
+    if (language === 'css') {
+      extensions.push(cssSyntaxLinter);
+    }
+
+    const state = EditorState.create({ doc: value, extensions });
     const view = new EditorView({ state, parent });
     viewRef.current = view;
 
@@ -119,7 +142,7 @@ export function CodeMirrorCssEditor({
       view.destroy();
       viewRef.current = null;
     };
-  }, []);
+  }, [language, readOnly, ariaLabel]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -137,8 +160,8 @@ export function CodeMirrorCssEditor({
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
       <div
         ref={hostRef}
-        data-testid="codemirror-css-editor"
-        className="min-h-0 flex-1 overflow-hidden"
+        data-testid={testId}
+        className={`min-h-0 flex-1 overflow-hidden ${readOnly ? 'opacity-80' : ''}`}
       />
       {diagnosticMessage && (
         <div
