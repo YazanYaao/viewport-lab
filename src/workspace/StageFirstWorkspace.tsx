@@ -1,16 +1,27 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Code2, Layers, RotateCcw } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Code2,
+  Layers,
+  Monitor,
+  RotateCcw,
+  Smartphone,
+  Tablet,
+} from 'lucide-react';
 import { CHALLENGES, MODULES } from '../curriculum/curriculum';
 import type { ModuleId } from '../curriculum/types';
+import { BREAKPOINT_PRESETS } from '../stage/breakpoints';
 import { Stage } from '../stage/Stage';
 
-const DEFAULT_STAGE_WIDTH = 768;
-const DEFAULT_STAGE_HEIGHT = 540;
+const INITIAL_PRESET = BREAKPOINT_PRESETS[1];
 
 export function StageFirstWorkspace() {
   const [moduleId, setModuleId] = useState<ModuleId>('flexbox');
   const [challengeId, setChallengeId] = useState<string>(CHALLENGES[0].id);
   const [cssDrafts, setCssDrafts] = useState<Record<string, string>>({});
+  const [stageWidth, setStageWidth] = useState<number>(INITIAL_PRESET.width);
+  const [stageHeight, setStageHeight] = useState<number>(INITIAL_PRESET.height);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [challengeDetailsOpen, setChallengeDetailsOpen] = useState<boolean>(false);
 
@@ -47,6 +58,11 @@ export function StageFirstWorkspace() {
       delete next[activeChallenge.id];
       return next;
     });
+  };
+
+  const handleResizeStage = (nextWidth: number, nextHeight: number) => {
+    setStageWidth(nextWidth);
+    setStageHeight(nextHeight);
   };
 
   return (
@@ -121,6 +137,40 @@ export function StageFirstWorkspace() {
             </div>
           )}
         </div>
+
+        {/* Floating Breakpoint Presets Dock */}
+        <div
+          role="group"
+          aria-label="Breakpoint presets"
+          className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/95 px-2.5 py-1.5 shadow-xl backdrop-blur"
+        >
+          {BREAKPOINT_PRESETS.map((preset) => {
+            const Icon =
+              preset.id === 'mobile'
+                ? Smartphone
+                : preset.id === 'tablet'
+                  ? Tablet
+                  : Monitor;
+            const active = stageWidth === preset.width;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleResizeStage(preset.width, preset.height)}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
+                  active
+                    ? 'bg-sky-500 font-semibold text-slate-950'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{preset.label}</span>
+                <span className="font-mono text-[10px] opacity-75">{preset.width}</span>
+              </button>
+            );
+          })}
+        </div>
       </header>
 
       {/* Stage-First Workspace */}
@@ -128,8 +178,9 @@ export function StageFirstWorkspace() {
         <Stage
           html={activeChallenge.htmlScaffold}
           css={activeCss}
-          width={DEFAULT_STAGE_WIDTH}
-          height={DEFAULT_STAGE_HEIGHT}
+          width={stageWidth}
+          height={stageHeight}
+          onResize={handleResizeStage}
         />
       </main>
 

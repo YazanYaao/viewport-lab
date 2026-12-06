@@ -4,8 +4,8 @@
 
 **Blocked by:** 01 (Production App Shell & Vitest Testing Seam)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Clicking Mobile (`375px`), Tablet (`768px`), or Desktop (`1280px`) updates the **Stage** dimensions and `W × H` readout immediately.
-- [ ] Dragging the width, height, or corner resize handles clamps dimensions within valid bounds and updates the `<iframe>` size smoothly without pointer capture glitches.
-- [ ] Automated tests verify preset selection, pointer-drag resizing, and `W × H` readout updates through the workspace UI.
+- [x] Clicking Mobile (`375px`), Tablet (`768px`), or Desktop (`1280px`) updates the **Stage** dimensions and `W × H` readout immediately.
+- [x] Dragging the width, height, or corner resize handles clamps dimensions within valid bounds and updates the `<iframe>` size smoothly without pointer capture glitches.
+- [x] Automated tests verify preset selection, pointer-drag resizing, and `W × H` readout updates through the workspace UI.
