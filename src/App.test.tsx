@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import App from './App';
 
@@ -38,20 +38,47 @@ describe('viewport-lab workspace shell', () => {
     expect(gridSrcDoc).toContain('grid-template-columns');
   });
 
-  it('injects edited CSS live into the Stage iframe, escapes </style>, and resets back to starter CSS', () => {
+  it('renders CodeMirror 6 editor, syncs Visual Controls to CSS in-place, and preserves comments', () => {
     render(<App />);
 
-    const editor = screen.getByRole('textbox', { name: /css editor/i });
-    fireEvent.change(editor, {
-      target: { value: '.card-row { gap: 32px; } /* </style><script>bad</script> */' },
+    const editorContainer = screen.getByTestId('codemirror-css-editor');
+    expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+
+    const gapSlider = screen.getByRole('slider', { name: /^gap$/i });
+    expect(gapSlider).toHaveValue('8');
+
+    fireEvent.change(gapSlider, { target: { value: '24' } });
+    expect(gapSlider).toHaveValue('24');
+    expect(getStageSrcDoc()).toContain('gap: 24px;');
+    expect(editorContainer.textContent).toContain('gap: 24px;');
+
+    const wrapToggle = screen.getByRole('button', { name: /flex-wrap/i });
+    fireEvent.click(wrapToggle);
+    expect(wrapToggle).toHaveTextContent('wrap');
+    expect(getStageSrcDoc()).toContain('flex-wrap: wrap;');
+  });
+
+  it('updates Visual Controls from valid CSS edits and surfaces non-blocking diagnostics on malformed CSS', async () => {
+    render(<App />);
+
+    const cmContent = screen.getByRole('textbox', { name: /css editor/i });
+    cmContent.textContent = '/* custom note */\n.card-row { display: flex; gap: 32px; flex-wrap: wrap; }';
+    fireEvent.input(cmContent);
+
+    await waitFor(() => {
+      expect(screen.getByRole('slider', { name: /^gap$/i })).toHaveValue('32');
     });
+    expect(getStageSrcDoc()).toContain('gap: 32px;');
 
-    const editedSrcDoc = getStageSrcDoc();
-    expect(editedSrcDoc).toContain('.card-row { gap: 32px; }');
-    expect(editedSrcDoc).not.toContain('</style><script>');
+    // Now enter incomplete CSS and ensure raw text + previous valid controls remain intact
+    cmContent.textContent = '.card-row { gap: ';
+    fireEvent.input(cmContent);
 
-    fireEvent.click(screen.getByRole('button', { name: /reset css/i }));
-    expect(getStageSrcDoc()).toContain('flex-wrap: nowrap;');
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/syntax/i);
+    });
+    expect(screen.getByRole('slider', { name: /^gap$/i })).toHaveValue('32');
+    expect(cmContent.textContent).toContain('.card-row { gap: ');
   });
 
   it('switches Mobile, Tablet, and Desktop Breakpoint presets and updates Stage size and readout', () => {

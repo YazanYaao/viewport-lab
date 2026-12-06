@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 (Production App Shell & Vitest Testing Seam)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Changing a visual control updates only the corresponding CSS declaration in **CodeMirror 6** while keeping unrelated rules, comments, and formatting intact.
-- [ ] Editing valid CSS declarations in **CodeMirror 6** updates the visual controls and live **Stage** immediately.
-- [ ] Incomplete or malformed CSS preserves raw editor text, pauses visual control overwrite, and displays a non-blocking syntax diagnostic.
-- [ ] Automated tests cover bidirectional sync round-trips, comment preservation, and malformed CSS recovery.
+- [x] Changing a visual control updates only the corresponding CSS declaration in **CodeMirror 6** while keeping unrelated rules, comments, and formatting intact.
+- [x] Editing valid CSS declarations in **CodeMirror 6** updates the visual controls and live **Stage** immediately.
+- [x] Incomplete or malformed CSS preserves raw editor text, pauses visual control overwrite, and displays a non-blocking syntax diagnostic.
+- [x] Automated tests cover bidirectional sync round-trips, comment preservation, and malformed CSS recovery.

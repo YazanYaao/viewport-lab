@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -11,6 +11,15 @@ import {
 } from 'lucide-react';
 import { CHALLENGES, MODULES } from '../curriculum/curriculum';
 import type { ModuleId } from '../curriculum/types';
+import { CodeMirrorCssEditor } from '../editor/CodeMirrorCssEditor';
+import {
+  applyControlPatchToCss,
+  DEFAULT_CONTROLS,
+  findCssSyntaxDiagnostics,
+  parseVisualControls,
+  type VisualControlsState,
+} from '../editor/cssSync';
+import { VisualControlsPanel } from '../editor/VisualControlsPanel';
 import { BREAKPOINT_PRESETS, type StageDimensions } from '../stage/breakpoints';
 import { Stage } from '../stage/Stage';
 
@@ -26,6 +35,7 @@ export function StageFirstWorkspace() {
   });
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [challengeDetailsOpen, setChallengeDetailsOpen] = useState<boolean>(false);
+  const lastValidControlsRef = useRef<Record<string, VisualControlsState>>({});
 
   const activeChallenge =
     CHALLENGES.find((c) => c.id === challengeId) ??
@@ -34,6 +44,14 @@ export function StageFirstWorkspace() {
 
   const moduleChallenges = CHALLENGES.filter((c) => c.moduleId === moduleId);
   const activeCss = cssDrafts[activeChallenge.id] ?? activeChallenge.starterCss;
+
+  const fallbackControls =
+    lastValidControlsRef.current[activeChallenge.id] ?? DEFAULT_CONTROLS;
+  const parsedControls = parseVisualControls(activeCss, fallbackControls);
+  if (!parsedControls.hasErrors) {
+    lastValidControlsRef.current[activeChallenge.id] = parsedControls.controls;
+  }
+  const diagnostics = parsedControls.hasErrors ? findCssSyntaxDiagnostics(activeCss) : [];
 
   const handleSelectModule = (nextModuleId: ModuleId) => {
     setModuleId(nextModuleId);
@@ -54,16 +72,17 @@ export function StageFirstWorkspace() {
     setCssDrafts((prev) => ({ ...prev, [activeChallenge.id]: nextCss }));
   };
 
+  const handleControlPatch = (patch: Partial<VisualControlsState>) => {
+    const nextCss = applyControlPatchToCss(activeCss, patch);
+    handleCssChange(nextCss);
+  };
+
   const handleResetCss = () => {
     setCssDrafts((prev) => {
       const next = { ...prev };
       delete next[activeChallenge.id];
       return next;
     });
-  };
-
-  const handleResizeStage = (next: StageDimensions) => {
-    setStageSize(next);
   };
 
   return (
@@ -158,7 +177,7 @@ export function StageFirstWorkspace() {
                 key={preset.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => handleResizeStage({ width: preset.width, height: preset.height })}
+                onClick={() => setStageSize({ width: preset.width, height: preset.height })}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
                   active
                     ? 'bg-sky-500 font-semibold text-slate-950'
@@ -182,7 +201,7 @@ export function StageFirstWorkspace() {
             css={activeCss}
             width={stageSize.width}
             height={stageSize.height}
-            onResize={handleResizeStage}
+            onResize={setStageSize}
           />
         </div>
       </main>
@@ -197,7 +216,7 @@ export function StageFirstWorkspace() {
           >
             {drawerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
             <Code2 className="h-3.5 w-3.5 text-sky-400" />
-            <span>CSS Editor</span>
+            <span>Workbench (Visual Controls + CSS Editor)</span>
           </button>
 
           <button
@@ -211,14 +230,22 @@ export function StageFirstWorkspace() {
         </div>
 
         {drawerOpen && (
-          <div className="h-52 p-3">
-            <textarea
-              aria-label="CSS Editor"
-              value={activeCss}
-              onChange={(e) => handleCssChange(e.target.value)}
-              spellCheck={false}
-              className="h-full w-full resize-none rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
-            />
+          <div className="grid h-56 grid-cols-12 gap-4 p-3">
+            <div className="col-span-4 min-h-0">
+              <VisualControlsPanel
+                controls={parsedControls.controls}
+                hasSyntaxError={parsedControls.hasErrors}
+                onPatch={handleControlPatch}
+              />
+            </div>
+            <div className="col-span-8 min-h-0">
+              <CodeMirrorCssEditor
+                value={activeCss}
+                onChange={handleCssChange}
+                hasSyntaxError={parsedControls.hasErrors}
+                diagnosticMessage={diagnostics[0]?.message}
+              />
+            </div>
           </div>
         )}
       </section>
