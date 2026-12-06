@@ -24,6 +24,8 @@ export function Stage({ html, css, width, height, showOverlay, onResize }: Stage
     };
   }, []);
 
+  const iframeListenersCleanupRef = useRef<(() => void) | null>(null);
+
   const syncOverlays = useCallback(() => {
     const iframe = iframeRef.current;
     const doc = iframe?.contentDocument;
@@ -37,9 +39,40 @@ export function Stage({ html, css, width, height, showOverlay, onResize }: Stage
     }
   }, [showOverlay]);
 
+  const attachIframeOverlayListeners = useCallback(() => {
+    iframeListenersCleanupRef.current?.();
+    iframeListenersCleanupRef.current = null;
+
+    const iframe = iframeRef.current;
+    const doc = iframe?.contentDocument;
+    const win = iframe?.contentWindow;
+    if (!doc || !win || !showOverlay) return;
+
+    const onScrollOrResize = () => renderStageOverlays(doc, win);
+    win.addEventListener('scroll', onScrollOrResize, { passive: true });
+    win.addEventListener('resize', onScrollOrResize, { passive: true });
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && doc.body) {
+      observer = new ResizeObserver(onScrollOrResize);
+      observer.observe(doc.body);
+    }
+
+    iframeListenersCleanupRef.current = () => {
+      win.removeEventListener('scroll', onScrollOrResize);
+      win.removeEventListener('resize', onScrollOrResize);
+      observer?.disconnect();
+    };
+  }, [showOverlay]);
+
   useEffect(() => {
     syncOverlays();
-  }, [syncOverlays, width, height, html, css]);
+    attachIframeOverlayListeners();
+    return () => {
+      iframeListenersCleanupRef.current?.();
+      iframeListenersCleanupRef.current = null;
+    };
+  }, [syncOverlays, attachIframeOverlayListeners, width, height, html, css]);
 
   const startDrag = (axis: DragAxis, e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -107,7 +140,10 @@ export function Stage({ html, css, width, height, showOverlay, onResize }: Stage
             ref={iframeRef}
             title="Stage"
             srcDoc={srcDoc}
-            onLoad={syncOverlays}
+            onLoad={() => {
+              syncOverlays();
+              attachIframeOverlayListeners();
+            }}
             sandbox="allow-same-origin"
             className={`h-full w-full border-0 bg-slate-900 ${
               dragging ? 'pointer-events-none' : ''
