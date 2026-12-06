@@ -1,16 +1,21 @@
 import { useRef, useState } from 'react';
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Circle,
   Code2,
+  Eye,
   Layers,
   Monitor,
+  Play,
   RotateCcw,
   Smartphone,
   Tablet,
 } from 'lucide-react';
+import { runChallengeChecks } from '../checks/checkRunner';
 import { CHALLENGES, MODULES } from '../curriculum/curriculum';
-import type { ModuleId } from '../curriculum/types';
+import type { CheckResult, ModuleId } from '../curriculum/types';
 import { CodeMirrorCssEditor } from '../editor/CodeMirrorCssEditor';
 import {
   applyControlPatchToCss,
@@ -34,6 +39,9 @@ export function StageFirstWorkspace() {
   });
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [challengeDetailsOpen, setChallengeDetailsOpen] = useState<boolean>(false);
+  const [showTargetPreview, setShowTargetPreview] = useState<boolean>(false);
+  const [checkResults, setCheckResults] = useState<CheckResult[] | null>(null);
+  const [isChecking, setIsChecking] = useState<boolean>(false);
   const lastValidControlsRef = useRef<Record<string, VisualControlsState>>({});
 
   const activeChallenge =
@@ -43,6 +51,7 @@ export function StageFirstWorkspace() {
 
   const moduleChallenges = CHALLENGES.filter((c) => c.moduleId === moduleId);
   const activeCss = cssDrafts[activeChallenge.id] ?? activeChallenge.starterCss;
+  const stageCss = showTargetPreview ? activeChallenge.targetCss : activeCss;
 
   const fallbackControls =
     lastValidControlsRef.current[activeChallenge.id] ?? DEFAULT_CONTROLS;
@@ -52,12 +61,16 @@ export function StageFirstWorkspace() {
     lastValidControlsRef.current[activeChallenge.id] = controls;
   }
 
+  const passedCount = checkResults ? checkResults.filter((r) => r.passed).length : 0;
+
   const handleSelectModule = (nextModuleId: ModuleId) => {
     setModuleId(nextModuleId);
     const firstChallenge = CHALLENGES.find((c) => c.moduleId === nextModuleId);
     if (firstChallenge) {
       setChallengeId(firstChallenge.id);
     }
+    setCheckResults(null);
+    setShowTargetPreview(false);
   };
 
   const handleSelectChallenge = (nextChallengeId: string) => {
@@ -65,10 +78,13 @@ export function StageFirstWorkspace() {
     if (!found) return;
     setModuleId(found.moduleId);
     setChallengeId(found.id);
+    setCheckResults(null);
+    setShowTargetPreview(false);
   };
 
   const handleCssChange = (nextCss: string) => {
     setCssDrafts((prev) => ({ ...prev, [activeChallenge.id]: nextCss }));
+    setCheckResults(null);
   };
 
   const handleControlPatch = (patch: Partial<VisualControlsState>) => {
@@ -82,6 +98,22 @@ export function StageFirstWorkspace() {
       delete next[activeChallenge.id];
       return next;
     });
+    setCheckResults(null);
+  };
+
+  const handleRunChecks = async () => {
+    setIsChecking(true);
+    try {
+      const results = await runChallengeChecks(
+        activeChallenge.htmlScaffold,
+        activeCss,
+        activeChallenge.checks,
+      );
+      setCheckResults(results);
+      setChallengeDetailsOpen(true);
+    } finally {
+      setIsChecking(false);
+    }
   };
 
   return (
@@ -117,14 +149,23 @@ export function StageFirstWorkspace() {
             <button
               type="button"
               onClick={() => setChallengeDetailsOpen(!challengeDetailsOpen)}
-              className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
             >
               <span>{activeChallenge.title}</span>
+              {checkResults && (
+                <span
+                  className={`font-mono ${
+                    passedCount === checkResults.length ? 'text-emerald-400' : 'text-amber-300'
+                  }`}
+                >
+                  {passedCount}/{checkResults.length}
+                </span>
+              )}
             </button>
           </div>
 
           {challengeDetailsOpen && (
-            <div className="mt-2 w-80 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
+            <div className="mt-2 w-96 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-sky-300">
@@ -150,45 +191,112 @@ export function StageFirstWorkspace() {
               <p className="mb-2 text-xs leading-relaxed text-slate-300">
                 {activeChallenge.summary}
               </p>
-              <p className="rounded-lg border border-sky-500/20 bg-sky-500/5 p-2.5 text-[11px] leading-relaxed text-sky-100">
+              <p className="mb-3 rounded-lg border border-sky-500/20 bg-sky-500/5 p-2.5 text-[11px] leading-relaxed text-sky-100">
                 <strong className="font-semibold text-sky-300">Goal:</strong> {activeChallenge.goal}
               </p>
+
+              {/* Checks list */}
+              <div data-testid="checks-panel" className="space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span>Checks</span>
+                  {checkResults && (
+                    <span className="font-mono text-sky-300">
+                      {passedCount}/{checkResults.length} passed
+                    </span>
+                  )}
+                </div>
+                <ul className="space-y-1.5">
+                  {activeChallenge.checks.map((chk) => {
+                    const result = checkResults?.find((r) => r.checkId === chk.id);
+                    return (
+                      <li
+                        key={chk.id}
+                        data-testid={`check-result-${chk.id}`}
+                        className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2 text-[11px]"
+                      >
+                        {result?.passed === true ? (
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        ) : (
+                          <Circle
+                            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                              result?.passed === false ? 'text-rose-400' : 'text-slate-600'
+                            }`}
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-slate-200">{chk.label}</div>
+                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                            Breakpoint: {chk.breakpoint}px
+                          </div>
+                          {result?.passed === false && result.reason && (
+                            <div className="mt-1 text-[10px] text-rose-300">{result.reason}</div>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             </div>
           )}
         </div>
 
-        {/* Floating Breakpoint Presets Dock */}
-        <div
-          role="group"
-          aria-label="Breakpoint presets"
-          className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/95 px-2.5 py-1.5 shadow-xl backdrop-blur"
-        >
-          {BREAKPOINT_PRESETS.map((preset) => {
-            const Icon =
-              preset.id === 'mobile'
-                ? Smartphone
-                : preset.id === 'tablet'
-                  ? Tablet
-                  : Monitor;
-            const active = stageSize.width === preset.width;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setStageSize({ width: preset.width, height: preset.height })}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
-                  active
-                    ? 'bg-sky-500 font-semibold text-slate-950'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{preset.label}</span>
-                <span className="font-mono text-[10px] opacity-75">{preset.width}</span>
-              </button>
-            );
-          })}
+        {/* Floating Breakpoint Presets, Target Preview & Check Solution Dock */}
+        <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/95 px-2.5 py-1.5 shadow-xl backdrop-blur">
+          <div role="group" aria-label="Breakpoint presets" className="flex items-center gap-1">
+            {BREAKPOINT_PRESETS.map((preset) => {
+              const Icon =
+                preset.id === 'mobile'
+                  ? Smartphone
+                  : preset.id === 'tablet'
+                    ? Tablet
+                    : Monitor;
+              const active = stageSize.width === preset.width;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setStageSize({ width: preset.width, height: preset.height })}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
+                    active
+                      ? 'bg-sky-500 font-semibold text-slate-950'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{preset.label}</span>
+                  <span className="font-mono text-[10px] opacity-75">{preset.width}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="mx-0.5 h-4 w-px bg-slate-700" />
+
+          <button
+            type="button"
+            aria-pressed={showTargetPreview}
+            onClick={() => setShowTargetPreview(!showTargetPreview)}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
+              showTargetPreview
+                ? 'bg-emerald-500/20 font-semibold text-emerald-300'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Target Preview</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isChecking}
+            onClick={() => void handleRunChecks()}
+            className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+          >
+            <Play className="h-3 w-3 fill-current" />
+            <span>{isChecking ? 'Checking…' : 'Check Solution'}</span>
+          </button>
         </div>
       </header>
 
@@ -197,7 +305,7 @@ export function StageFirstWorkspace() {
         <div className="mx-auto w-fit">
           <Stage
             html={activeChallenge.htmlScaffold}
-            css={activeCss}
+            css={stageCss}
             width={stageSize.width}
             height={stageSize.height}
             onResize={setStageSize}

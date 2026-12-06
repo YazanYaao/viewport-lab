@@ -187,4 +187,43 @@ describe('viewport-lab workspace shell', () => {
     // Centered mx-auto expands symmetrically, so +50px cursor move adds +100px total width.
     expect(screen.getByText('868 × 540 px')).toBeInTheDocument();
   });
+
+  it('runs Check Solution off-screen without changing Stage size or leaking iframes, and shows per-Check feedback', async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /mobile/i }));
+    expect(screen.getByText('375 × 560 px')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /check solution/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('checks-panel')).toBeInTheDocument();
+    });
+
+    // Visible Stage dimensions stay at 375 × 560 px and no hidden measurement iframe leaks.
+    expect(screen.getByText('375 × 560 px')).toBeInTheDocument();
+    expect(document.querySelectorAll('iframe')).toHaveLength(1);
+    expect(screen.getAllByTestId(/^check-result-/)).toHaveLength(3);
+  });
+
+  it('toggles Target Preview in the visible Stage without overwriting the learner CSS draft', async () => {
+    render(<App />);
+
+    const editor = screen.getByTestId('codemirror-css-editor');
+    const gapSlider = screen.getByRole('slider', { name: /^gap$/i });
+    fireEvent.change(gapSlider, { target: { value: '28' } });
+    expect(getStageSrcDoc()).toContain('gap: 28px;');
+
+    const targetToggle = screen.getByRole('button', { name: /target preview/i });
+    fireEvent.click(targetToggle);
+    expect(targetToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(getStageSrcDoc()).toContain('flex-wrap: wrap;');
+    expect(getStageSrcDoc()).toContain('gap: 16px;');
+    // Learner draft inside the editor remains untouched.
+    expect(editor.textContent).toContain('gap: 28px;');
+
+    fireEvent.click(targetToggle);
+    expect(targetToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(getStageSrcDoc()).toContain('gap: 28px;');
+  });
 });

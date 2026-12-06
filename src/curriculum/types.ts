@@ -10,6 +10,28 @@ export interface ModuleDefinition {
   name: string;
 }
 
+export interface CheckMeasurementContext {
+  doc: Document;
+  win: Window;
+  breakpointWidth: number;
+}
+
+export interface CheckDefinition {
+  id: string;
+  label: string;
+  breakpoint: number;
+  height?: number;
+  evaluate: (ctx: CheckMeasurementContext) => { passed: boolean; reason?: string };
+}
+
+export interface CheckResult {
+  checkId: string;
+  label: string;
+  breakpoint: number;
+  passed: boolean;
+  reason?: string;
+}
+
 export interface ChallengeDefinition {
   id: string;
   moduleId: ModuleId;
@@ -19,4 +41,6 @@ export interface ChallengeDefinition {
   goal: string;
   htmlScaffold: string;
   starterCss: string;
+  targetCss: string;
+  checks: CheckDefinition[];
 }
