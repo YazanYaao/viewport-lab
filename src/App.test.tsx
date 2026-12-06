@@ -119,4 +119,19 @@ describe('viewport-lab workspace shell', () => {
     expect(screen.getByText('375 × 540 px')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /mobile/i })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('tracks cursor 1:1 when dragging width on a horizontally centered Stage', () => {
+    render(<App />);
+
+    const mainEl = screen.getByRole('main');
+    Object.defineProperty(mainEl, 'clientWidth', { value: 1400, configurable: true });
+
+    const widthHandle = screen.getByRole('button', { name: 'Resize Stage width' });
+    fireEvent.pointerDown(widthHandle, { clientX: 600, clientY: 200 });
+    fireEvent.pointerMove(window, { clientX: 650, clientY: 200 });
+    fireEvent.pointerUp(window);
+
+    // Centered mx-auto expands symmetrically, so +50px cursor move adds +100px total width.
+    expect(screen.getByText('868 × 540 px')).toBeInTheDocument();
+  });
 });

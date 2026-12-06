@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { CHALLENGES, MODULES } from '../curriculum/curriculum';
 import type { ModuleId } from '../curriculum/types';
-import { BREAKPOINT_PRESETS } from '../stage/breakpoints';
+import { BREAKPOINT_PRESETS, type StageDimensions } from '../stage/breakpoints';
 import { Stage } from '../stage/Stage';
 
 const INITIAL_PRESET = BREAKPOINT_PRESETS[1];
@@ -20,8 +20,10 @@ export function StageFirstWorkspace() {
   const [moduleId, setModuleId] = useState<ModuleId>('flexbox');
   const [challengeId, setChallengeId] = useState<string>(CHALLENGES[0].id);
   const [cssDrafts, setCssDrafts] = useState<Record<string, string>>({});
-  const [stageWidth, setStageWidth] = useState<number>(INITIAL_PRESET.width);
-  const [stageHeight, setStageHeight] = useState<number>(INITIAL_PRESET.height);
+  const [stageSize, setStageSize] = useState<StageDimensions>({
+    width: INITIAL_PRESET.width,
+    height: INITIAL_PRESET.height,
+  });
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [challengeDetailsOpen, setChallengeDetailsOpen] = useState<boolean>(false);
 
@@ -60,9 +62,8 @@ export function StageFirstWorkspace() {
     });
   };
 
-  const handleResizeStage = (nextWidth: number, nextHeight: number) => {
-    setStageWidth(nextWidth);
-    setStageHeight(nextHeight);
+  const handleResizeStage = (next: StageDimensions) => {
+    setStageSize(next);
   };
 
   return (
@@ -151,13 +152,13 @@ export function StageFirstWorkspace() {
                 : preset.id === 'tablet'
                   ? Tablet
                   : Monitor;
-            const active = stageWidth === preset.width;
+            const active = stageSize.width === preset.width;
             return (
               <button
                 key={preset.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => handleResizeStage(preset.width, preset.height)}
+                onClick={() => handleResizeStage({ width: preset.width, height: preset.height })}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
                   active
                     ? 'bg-sky-500 font-semibold text-slate-950'
@@ -174,14 +175,16 @@ export function StageFirstWorkspace() {
       </header>
 
       {/* Stage-First Workspace */}
-      <main className="flex min-h-0 flex-1 items-start justify-center overflow-auto px-6 py-4">
-        <Stage
-          html={activeChallenge.htmlScaffold}
-          css={activeCss}
-          width={stageWidth}
-          height={stageHeight}
-          onResize={handleResizeStage}
-        />
+      <main className="flex min-h-0 flex-1 items-start overflow-auto px-6 py-4">
+        <div className="mx-auto w-fit">
+          <Stage
+            html={activeChallenge.htmlScaffold}
+            css={activeCss}
+            width={stageSize.width}
+            height={stageSize.height}
+            onResize={handleResizeStage}
+          />
+        </div>
       </main>
 
       {/* Collapsible Bottom CSS Workbench Drawer */}

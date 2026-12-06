@@ -1,8 +1,11 @@
-export interface BreakpointPreset {
-  id: 'mobile' | 'tablet' | 'desktop';
-  label: string;
+export interface StageDimensions {
   width: number;
   height: number;
+}
+
+export interface BreakpointPreset extends StageDimensions {
+  id: 'mobile' | 'tablet' | 'desktop';
+  label: string;
 }
 
 export const BREAKPOINT_PRESETS: BreakpointPreset[] = [
@@ -18,9 +21,15 @@ export const STAGE_BOUNDS = {
   maxHeight: 900,
 } as const;
 
-export function clampStageDimensions(width: number, height: number): { width: number; height: number } {
+export function clampStageDimensions(dimensions: StageDimensions): StageDimensions {
   return {
-    width: Math.max(STAGE_BOUNDS.minWidth, Math.min(STAGE_BOUNDS.maxWidth, Math.round(width))),
-    height: Math.max(STAGE_BOUNDS.minHeight, Math.min(STAGE_BOUNDS.maxHeight, Math.round(height))),
+    width: Math.max(
+      STAGE_BOUNDS.minWidth,
+      Math.min(STAGE_BOUNDS.maxWidth, Math.round(dimensions.width)),
+    ),
+    height: Math.max(
+      STAGE_BOUNDS.minHeight,
+      Math.min(STAGE_BOUNDS.maxHeight, Math.round(dimensions.height)),
+    ),
   };
 }

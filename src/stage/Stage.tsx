@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { clampStageDimensions } from './breakpoints';
+import { clampStageDimensions, type StageDimensions } from './breakpoints';
 import { buildStageDocument } from './buildStageDocument';
 
 type DragAxis = 'width' | 'height' | 'corner';
 
-interface StageProps {
+interface StageProps extends StageDimensions {
   html: string;
   css: string;
-  width: number;
-  height: number;
-  onResize: (width: number, height: number) => void;
+  onResize: (next: StageDimensions) => void;
 }
 
 export function Stage({ html, css, width, height, onResize }: StageProps) {
   const [dragging, setDragging] = useState<DragAxis | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -30,15 +29,24 @@ export function Stage({ html, css, width, height, onResize }: StageProps) {
     const startY = e.clientY;
     const startW = width;
     const startH = height;
+    const scrollParent = rootRef.current?.closest('main');
+    // When horizontally centered via mx-auto, width growth splits evenly across left/right edges.
+    const isCentered =
+      scrollParent != null &&
+      scrollParent.clientWidth > 0 &&
+      scrollParent.clientWidth > startW + 48;
+    const widthFactor = isCentered ? 2 : 1;
+
     setDragging(axis);
 
     const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
+      const dx = (ev.clientX - startX) * widthFactor;
       const dy = ev.clientY - startY;
-      const rawWidth = axis === 'height' ? startW : startW + dx;
-      const rawHeight = axis === 'width' ? startH : startH + dy;
-      const clamped = clampStageDimensions(rawWidth, rawHeight);
-      onResize(clamped.width, clamped.height);
+      const clamped = clampStageDimensions({
+        width: axis === 'height' ? startW : startW + dx,
+        height: axis === 'width' ? startH : startH + dy,
+      });
+      onResize(clamped);
     };
 
     const endDrag = () => {
@@ -58,7 +66,7 @@ export function Stage({ html, css, width, height, onResize }: StageProps) {
   const srcDoc = buildStageDocument(html, css);
 
   return (
-    <div className="relative inline-flex flex-col items-start select-none">
+    <div ref={rootRef} className="relative inline-flex flex-col items-start select-none">
       <div className="mb-1.5 flex w-full items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
