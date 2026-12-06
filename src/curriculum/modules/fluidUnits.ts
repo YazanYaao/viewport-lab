@@ -1,5 +1,20 @@
 import type { ChallengeDefinition } from '../types';
 
+function readRhythmMetrics(
+  doc: Document,
+  win: Window,
+): { pad: number; gap: number } | { error: string } {
+  const section = doc.querySelector('.fluid-section');
+  const cards = doc.querySelector('.fluid-cards');
+  if (!section || !cards) {
+    return { error: 'Missing .fluid-section or .fluid-cards element.' };
+  }
+  return {
+    pad: parseFloat(win.getComputedStyle(section).paddingLeft || '0'),
+    gap: parseFloat(win.getComputedStyle(cards).columnGap || '0'),
+  };
+}
+
 export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
   {
     id: 'fluid-hero-type',
@@ -62,7 +77,7 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
       },
       {
         id: 'fluid-heading-scales-tablet',
-        label: 'Scale h1 smoothly above 23px on Tablet (768px)',
+        label: 'Scale h1 smoothly between 23px and 36px on Tablet (768px)',
         breakpoint: 768,
         evaluate: ({ doc, win }) => {
           const h1 = doc.querySelector('.fluid-hero h1');
@@ -103,7 +118,7 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
     title: 'Fluid Padding & Gap Scale',
     difficulty: 'Core',
     summary:
-      'Use clamp() for both outer section padding and Flex card gap so spatial rhythm scales proportionally.',
+      'Use clamp() for both outer section padding and Flex card gap so spatial rhythm scales proportionally across every Stage width.',
     goal: 'Apply clamp(16px, 4vw, 48px) padding on .fluid-section and clamp(12px, 2.5vw, 32px) gap on .fluid-cards.',
     htmlScaffold: `<section class="fluid-section">
   <div class="fluid-cards">
@@ -152,16 +167,35 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
         label: 'Use compact padding (16px..20px) and gap >= 12px on Mobile (375px)',
         breakpoint: 375,
         evaluate: ({ doc, win }) => {
-          const section = doc.querySelector('.fluid-section');
-          const cards = doc.querySelector('.fluid-cards');
-          if (!section || !cards) return { passed: false, reason: 'Missing section or cards.' };
-          const pad = parseFloat(win.getComputedStyle(section).paddingLeft || '0');
-          const gap = parseFloat(win.getComputedStyle(cards).columnGap || '0');
-          if (pad < 15 || pad > 20) {
-            return { passed: false, reason: `Expected Mobile padding ~16px (got ${pad}px).` };
+          const metrics = readRhythmMetrics(doc, win);
+          if ('error' in metrics) return { passed: false, reason: metrics.error };
+          if (metrics.pad < 15 || metrics.pad > 20) {
+            return { passed: false, reason: `Expected Mobile padding ~16px (got ${metrics.pad}px).` };
           }
-          if (gap < 12) {
-            return { passed: false, reason: `Expected Mobile gap >= 12px (got ${gap}px).` };
+          if (metrics.gap < 12) {
+            return { passed: false, reason: `Expected Mobile gap >= 12px (got ${metrics.gap}px).` };
+          }
+          return { passed: true };
+        },
+      },
+      {
+        id: 'fluid-rhythm-tablet',
+        label: 'Scale padding (25px..38px) and gap (16px..25px) smoothly on Tablet (768px)',
+        breakpoint: 768,
+        evaluate: ({ doc, win }) => {
+          const metrics = readRhythmMetrics(doc, win);
+          if ('error' in metrics) return { passed: false, reason: metrics.error };
+          if (metrics.pad < 25 || metrics.pad > 38) {
+            return {
+              passed: false,
+              reason: `Expected intermediate fluid padding at 768px (got ${metrics.pad}px).`,
+            };
+          }
+          if (metrics.gap < 16 || metrics.gap > 25) {
+            return {
+              passed: false,
+              reason: `Expected intermediate fluid gap at 768px (got ${metrics.gap}px).`,
+            };
           }
           return { passed: true };
         },
@@ -171,16 +205,13 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
         label: 'Expand padding >= 40px and gap >= 28px on Desktop (1280px)',
         breakpoint: 1280,
         evaluate: ({ doc, win }) => {
-          const section = doc.querySelector('.fluid-section');
-          const cards = doc.querySelector('.fluid-cards');
-          if (!section || !cards) return { passed: false, reason: 'Missing section or cards.' };
-          const pad = parseFloat(win.getComputedStyle(section).paddingLeft || '0');
-          const gap = parseFloat(win.getComputedStyle(cards).columnGap || '0');
-          if (pad < 40) {
-            return { passed: false, reason: `Expected Desktop padding >= 40px (got ${pad}px).` };
+          const metrics = readRhythmMetrics(doc, win);
+          if ('error' in metrics) return { passed: false, reason: metrics.error };
+          if (metrics.pad < 40) {
+            return { passed: false, reason: `Expected Desktop padding >= 40px (got ${metrics.pad}px).` };
           }
-          if (gap < 28) {
-            return { passed: false, reason: `Expected Desktop gap >= 28px (got ${gap}px).` };
+          if (metrics.gap < 28) {
+            return { passed: false, reason: `Expected Desktop gap >= 28px (got ${metrics.gap}px).` };
           }
           return { passed: true };
         },
@@ -190,14 +221,14 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
   {
     id: 'fluid-viewport-hero',
     moduleId: 'fluid-units',
-    title: 'Dynamic Viewport & min() Banner',
+    title: 'Dynamic Viewport, min() & max() Banner',
     difficulty: 'Pattern',
     summary:
-      'Combine dynamic viewport height (dvh), min() container capping, and clamp() typography for an edge-safe hero.',
-    goal: 'Set width: min(100%, 960px) and min-height: 75dvh on .viewport-banner, with clamp(1.5rem, 4vw, 3rem) on .banner-title.',
+      'Combine dynamic viewport height (dvh), min() container capping, max() padding floor, and clamp() typography.',
+    goal: 'Use width: min(100%, 960px), min-height: 75dvh, padding: max(20px, 3vw), and clamp(1.5rem, 4vw, 3rem) on .banner-title.',
     htmlScaffold: `<section class="viewport-banner">
   <h1 class="banner-title">Dynamic Viewport Hero</h1>
-  <p>Scales vertically with 75dvh while capping line measure via min(100%, 960px).</p>
+  <p>Scales vertically with 75dvh while capping width via min() and padding via max().</p>
 </section>`,
     starterCss: `.viewport-banner {
   width: 100%;
@@ -219,7 +250,7 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
   width: min(100%, 960px);
   min-height: 75dvh;
   margin: 0 auto;
-  padding: clamp(20px, 4vw, 48px);
+  padding: max(20px, 3vw);
   background: #1e293b;
   border: 1px solid #334155;
   border-radius: 14px;
@@ -234,23 +265,55 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
     checks: [
       {
         id: 'viewport-banner-dvh-height',
-        label: 'Size .viewport-banner height to >= 420px via 75dvh on Mobile (375px)',
+        label: 'Size .viewport-banner height >= 420px via 75dvh and keep max(20px, 3vw) padding >= 20px on Mobile (375px)',
         breakpoint: 375,
-        evaluate: ({ doc }) => {
+        evaluate: ({ doc, win }) => {
           const banner = doc.querySelector('.viewport-banner');
           if (!banner) return { passed: false, reason: 'Missing .viewport-banner element.' };
           const rect = banner.getBoundingClientRect();
-          return rect.height >= 420
-            ? { passed: true }
-            : {
-                passed: false,
-                reason: `Expected .viewport-banner height >= 420px from 75dvh (got ${Math.round(rect.height)}px).`,
-              };
+          const pad = parseFloat(win.getComputedStyle(banner).paddingLeft || '0');
+          if (rect.height < 420) {
+            return {
+              passed: false,
+              reason: `Expected .viewport-banner height >= 420px from 75dvh (got ${Math.round(rect.height)}px).`,
+            };
+          }
+          if (pad < 20) {
+            return { passed: false, reason: `Expected Mobile padding >= 20px (got ${pad}px).` };
+          }
+          return { passed: true };
+        },
+      },
+      {
+        id: 'viewport-banner-tablet-scale',
+        label: 'Scale .banner-title (28px..40px) and max() padding (22px..32px) smoothly on Tablet (768px)',
+        breakpoint: 768,
+        evaluate: ({ doc, win }) => {
+          const banner = doc.querySelector('.viewport-banner');
+          const title = doc.querySelector('.banner-title');
+          if (!banner || !title) {
+            return { passed: false, reason: 'Missing .viewport-banner or .banner-title.' };
+          }
+          const titleSize = parseFloat(win.getComputedStyle(title).fontSize || '0');
+          const pad = parseFloat(win.getComputedStyle(banner).paddingLeft || '0');
+          if (titleSize <= 28 || titleSize >= 40) {
+            return {
+              passed: false,
+              reason: `Expected intermediate .banner-title size at 768px (got ${titleSize}px).`,
+            };
+          }
+          if (pad <= 22 || pad >= 32) {
+            return {
+              passed: false,
+              reason: `Expected intermediate max(20px, 3vw) padding at 768px (got ${pad}px).`,
+            };
+          }
+          return { passed: true };
         },
       },
       {
         id: 'viewport-banner-desktop-cap-and-title',
-        label: 'Cap banner width <= 960px via min() and scale title >= 44px on Desktop (1280px)',
+        label: 'Cap banner width between 900px..960px via min() and scale title >= 44px on Desktop (1280px)',
         breakpoint: 1280,
         evaluate: ({ doc, win }) => {
           const banner = doc.querySelector('.viewport-banner');
@@ -260,16 +323,23 @@ export const FLUID_UNIT_CHALLENGES: ChallengeDefinition[] = [
           }
           const rect = banner.getBoundingClientRect();
           const titleSize = parseFloat(win.getComputedStyle(title).fontSize || '0');
-          if (rect.width > 960) {
+          const pad = parseFloat(win.getComputedStyle(banner).paddingLeft || '0');
+          if (rect.width < 900 || rect.width > 960) {
             return {
               passed: false,
-              reason: `Expected .viewport-banner width <= 960px via min(100%, 960px) (got ${Math.round(rect.width)}px).`,
+              reason: `Expected .viewport-banner width between 900px and 960px (got ${Math.round(rect.width)}px).`,
             };
           }
           if (titleSize < 44) {
             return {
               passed: false,
               reason: `Expected .banner-title font-size >= 44px at 1280px (got ${titleSize}px).`,
+            };
+          }
+          if (pad < 34) {
+            return {
+              passed: false,
+              reason: `Expected .viewport-banner padding >= 34px at 1280px (got ${pad}px).`,
             };
           }
           return { passed: true };

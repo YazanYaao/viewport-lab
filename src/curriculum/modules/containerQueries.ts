@@ -190,7 +190,7 @@ export const CONTAINER_QUERY_CHALLENGES: ChallengeDefinition[] = [
     checks: [
       {
         id: 'dual-slot-container-types',
-        label: 'Declare container-type: inline-size on both .narrow-slot and .wide-slot',
+        label: 'Declare inline-size or size container-type on both .narrow-slot and .wide-slot',
         breakpoint: 375,
         evaluate: ({ doc, win }) => {
           const narrow = doc.querySelector('.narrow-slot');
@@ -198,11 +198,12 @@ export const CONTAINER_QUERY_CHALLENGES: ChallengeDefinition[] = [
           if (!narrow || !wide) return { passed: false, reason: 'Missing container slots.' };
           const nType = win.getComputedStyle(narrow).containerType;
           const wType = win.getComputedStyle(wide).containerType;
-          return nType === 'inline-size' && wType === 'inline-size'
+          const isValid = (t: string) => t === 'inline-size' || t === 'size';
+          return isValid(nType) && isValid(wType)
             ? { passed: true }
             : {
                 passed: false,
-                reason: `Expected container-type: inline-size on both slots (got "${nType}" / "${wType}").`,
+                reason: `Expected container-type inline-size or size on both slots (got "${nType}" / "${wType}").`,
               };
         },
       },

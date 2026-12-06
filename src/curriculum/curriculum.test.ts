@@ -14,7 +14,12 @@ const ALL_MODULE_IDS: ModuleId[] = [
   'fluid-units',
 ];
 
-const DEFAULT_MEASUREMENT_HEIGHT = 640;
+interface ViewportSize {
+  width: number;
+  height: number;
+}
+
+const DEFAULT_VIEWPORT_HEIGHT = 640;
 
 interface ContainerRuleBlock {
   minWidth: number;
@@ -46,7 +51,24 @@ function applyRuleSetNode(
   }
 }
 
-function evaluateCssAtWidth(
+function extractBlockRuleSets(
+  blockNode: SyntaxNode,
+  css: string,
+  target: Map<string, Record<string, string>>,
+) {
+  for (let inner = blockNode.firstChild; inner; inner = inner.nextSibling) {
+    if (inner.name === 'RuleSet') {
+      applyRuleSetNode(inner, css, target);
+    }
+  }
+}
+
+function parseMinWidth(prelude: string): number {
+  const match = prelude.match(/min-width:\s*(\d+)px/i);
+  return match ? Number(match[1]) : 0;
+}
+
+function parseCssRulesForWidth(
   css: string,
   width: number,
 ): {
@@ -63,32 +85,19 @@ function evaluateCssAtWidth(
     } else if (node.name === 'MediaStatement') {
       const blockNode = node.getChild('Block');
       if (!blockNode) continue;
-      const prelude = css.slice(node.from, blockNode.from);
-      const minMatch = prelude.match(/min-width:\s*(\d+)px/i);
-      const minW = minMatch ? Number(minMatch[1]) : 0;
-      if (width >= minW) {
-        for (let inner = blockNode.firstChild; inner; inner = inner.nextSibling) {
-          if (inner.name === 'RuleSet') {
-            applyRuleSetNode(inner, css, bySelector);
-          }
-        }
+      if (width >= parseMinWidth(css.slice(node.from, blockNode.from))) {
+        extractBlockRuleSets(blockNode, css, bySelector);
       }
     } else if (node.name === 'AtRule') {
       const blockNode = node.getChild('Block');
       if (!blockNode) continue;
       const prelude = css.slice(node.from, blockNode.from).trim();
       if (!prelude.toLowerCase().startsWith('@container')) continue;
-      const minMatch = prelude.match(/min-width:\s*(\d+)px/i);
-      const minWidth = minMatch ? Number(minMatch[1]) : 0;
       const nameMatch = prelude.match(/^@container\s+([a-z0-9_-]+)\s*\(/i);
       const containerMap = new Map<string, Record<string, string>>();
-      for (let inner = blockNode.firstChild; inner; inner = inner.nextSibling) {
-        if (inner.name === 'RuleSet') {
-          applyRuleSetNode(inner, css, containerMap);
-        }
-      }
+      extractBlockRuleSets(blockNode, css, containerMap);
       containerRules.push({
-        minWidth,
+        minWidth: parseMinWidth(prelude),
         containerName: nameMatch?.[1],
         bySelector: containerMap,
       });
@@ -98,28 +107,49 @@ function evaluateCssAtWidth(
   return { bySelector, containerRules };
 }
 
+function applyMatchingRules(
+  el: Element,
+  bySelector: Map<string, Record<string, string>>,
+  target: Record<string, string>,
+) {
+  for (const [sel, props] of bySelector.entries()) {
+    try {
+      if (el.matches(sel)) Object.assign(target, props);
+    } catch {
+      // ignore complex selectors
+    }
+  }
+}
+
 function resolveCssLength(
   raw: string | undefined,
-  viewportWidth: number,
-  viewportHeight: number,
-  percentBase = viewportWidth,
+  viewport: ViewportSize,
+  percentBase = viewport.width,
 ): number {
   if (!raw) return 0;
   const trimmed = raw.trim();
 
   const clampMatch = trimmed.match(/^clamp\(\s*([^,]+),\s*([^,]+),\s*([^)]+)\)$/i);
   if (clampMatch) {
-    const min = resolveCssLength(clampMatch[1], viewportWidth, viewportHeight, percentBase);
-    const val = resolveCssLength(clampMatch[2], viewportWidth, viewportHeight, percentBase);
-    const max = resolveCssLength(clampMatch[3], viewportWidth, viewportHeight, percentBase);
+    const min = resolveCssLength(clampMatch[1], viewport, percentBase);
+    const val = resolveCssLength(clampMatch[2], viewport, percentBase);
+    const max = resolveCssLength(clampMatch[3], viewport, percentBase);
     return Math.max(min, Math.min(max, val));
   }
 
   const minMatch = trimmed.match(/^min\(\s*([^,]+),\s*([^)]+)\)$/i);
   if (minMatch) {
     return Math.min(
-      resolveCssLength(minMatch[1], viewportWidth, viewportHeight, percentBase),
-      resolveCssLength(minMatch[2], viewportWidth, viewportHeight, percentBase),
+      resolveCssLength(minMatch[1], viewport, percentBase),
+      resolveCssLength(minMatch[2], viewport, percentBase),
+    );
+  }
+
+  const maxMatch = trimmed.match(/^max\(\s*([^,]+),\s*([^)]+)\)$/i);
+  if (maxMatch) {
+    return Math.max(
+      resolveCssLength(maxMatch[1], viewport, percentBase),
+      resolveCssLength(maxMatch[2], viewport, percentBase),
     );
   }
 
@@ -128,27 +158,28 @@ function resolveCssLength(
   const num = Number(numMatch[1]);
   const unit = (numMatch[2] ?? 'px').toLowerCase();
   if (unit === 'rem') return num * 16;
-  if (unit === 'vw') return (num / 100) * viewportWidth;
-  if (unit === 'dvh' || unit === 'vh') return (num / 100) * viewportHeight;
+  if (unit === 'vw') return (num / 100) * viewport.width;
+  if (unit === 'dvh' || unit === 'vh') return (num / 100) * viewport.height;
   if (unit === '%') return (num / 100) * percentBase;
   return num;
 }
 
+function getFlexBasisPx(style: Record<string, string>, fallbackPx: string): number {
+  const flexTokens = (style.flex ?? '').trim().split(/\s+/);
+  const basisStr = style['flex-basis'] ?? flexTokens[2] ?? fallbackPx;
+  return parseFloat(basisStr) || 0;
+}
+
 function createCssAwareMeasurer() {
   return async (html: string, css: string, breakpointWidth: number) => {
+    const viewport: ViewportSize = { width: breakpointWidth, height: DEFAULT_VIEWPORT_HEIGHT };
     const doc = document.implementation.createHTMLDocument('curriculum-check');
     doc.body.innerHTML = html;
-    const { bySelector, containerRules } = evaluateCssAtWidth(css, breakpointWidth);
+    const { bySelector, containerRules } = parseCssRulesForWidth(css, breakpointWidth);
 
     const baseStyleFor = (el: Element): Record<string, string> => {
       const merged: Record<string, string> = {};
-      for (const [sel, props] of bySelector.entries()) {
-        try {
-          if (el.matches(sel)) Object.assign(merged, props);
-        } catch {
-          // ignore complex selectors
-        }
-      }
+      applyMatchingRules(el, bySelector, merged);
       return merged;
     };
 
@@ -156,26 +187,19 @@ function createCssAwareMeasurer() {
     const assignedRects = new WeakSet<Element>();
     const allEls = Array.from(doc.body.querySelectorAll('*'));
 
-    // First pass: estimate element widths (supporting max-width & narrow/wide flex siblings)
     for (const el of allEls) {
       const st = baseStyleFor(el);
       const parentW = el.parentElement
-        ? (elementWidthMap.get(el.parentElement) ?? breakpointWidth)
-        : breakpointWidth;
-      const marginPx = resolveCssLength(st.margin, breakpointWidth, DEFAULT_MEASUREMENT_HEIGHT) * 2;
+        ? (elementWidthMap.get(el.parentElement) ?? viewport.width)
+        : viewport.width;
+      const marginPx = resolveCssLength(st.margin, viewport) * 2;
       let width = Math.max(120, parentW - marginPx);
 
       if (st.width) {
-        width = resolveCssLength(st.width, breakpointWidth, DEFAULT_MEASUREMENT_HEIGHT, parentW);
+        width = resolveCssLength(st.width, viewport, parentW);
       }
       if (st['max-width']) {
-        const maxW = resolveCssLength(
-          st['max-width'],
-          breakpointWidth,
-          DEFAULT_MEASUREMENT_HEIGHT,
-          parentW,
-        );
-        width = Math.min(width, maxW);
+        width = Math.min(width, resolveCssLength(st['max-width'], viewport, parentW));
       }
       const flexTokens = (st.flex ?? '').trim().split(/\s+/);
       if (flexTokens[2]?.endsWith('px') && flexTokens[0] === '0') {
@@ -186,44 +210,30 @@ function createCssAwareMeasurer() {
 
     const styleFor = (el: Element): Record<string, string> => {
       const merged = baseStyleFor(el);
-
-      // Walk ancestors to evaluate matching @container rules
       let ancestor: Element | null = el.parentElement;
       while (ancestor) {
         const ancestorStyle = baseStyleFor(ancestor);
         const cType = ancestorStyle['container-type'];
         if (cType === 'inline-size' || cType === 'size') {
           const cName = ancestorStyle['container-name'];
-          const containerWidth = elementWidthMap.get(ancestor) ?? breakpointWidth;
+          const containerWidth = elementWidthMap.get(ancestor) ?? viewport.width;
           for (const cRule of containerRules) {
             if (cRule.containerName && cRule.containerName !== cName) continue;
             if (containerWidth >= cRule.minWidth) {
-              for (const [sel, props] of cRule.bySelector.entries()) {
-                try {
-                  if (el.matches(sel)) Object.assign(merged, props);
-                } catch {
-                  // ignore complex selectors
-                }
-              }
+              applyMatchingRules(el, cRule.bySelector, merged);
             }
           }
           break;
         }
         ancestor = ancestor.parentElement;
       }
-
       return merged;
     };
 
-    // Assign bounding rects from computed layout rules
     for (const el of allEls) {
       const parentStyle = styleFor(el);
-      const elWidth = elementWidthMap.get(el) ?? breakpointWidth;
-      const minH = resolveCssLength(
-        parentStyle['min-height'],
-        breakpointWidth,
-        DEFAULT_MEASUREMENT_HEIGHT,
-      );
+      const elWidth = elementWidthMap.get(el) ?? viewport.width;
+      const minH = resolveCssLength(parentStyle['min-height'], viewport);
       if (!assignedRects.has(el)) {
         Object.defineProperty(el, 'getBoundingClientRect', {
           configurable: true,
@@ -236,12 +246,7 @@ function createCssAwareMeasurer() {
       if (children.length === 0) continue;
 
       const display = parentStyle.display ?? 'block';
-      const gapPx =
-        resolveCssLength(
-          parentStyle.gap ?? parentStyle['column-gap'],
-          breakpointWidth,
-          DEFAULT_MEASUREMENT_HEIGHT,
-        ) || 0;
+      const gapPx = resolveCssLength(parentStyle.gap ?? parentStyle['column-gap'], viewport) || 0;
       const availableW = Math.max(160, elWidth - 32);
 
       if (display === 'flex' || display === 'inline-flex') {
@@ -252,11 +257,9 @@ function createCssAwareMeasurer() {
 
         children.forEach((child, idx) => {
           const childStyle = styleFor(child);
-          const flexTokens = (childStyle.flex ?? '').trim().split(/\s+/);
-          const basisStr = childStyle['flex-basis'] ?? flexTokens[2] ?? '160px';
-          const basisPx = parseFloat(basisStr) || 160;
+          const basisPx = getFlexBasisPx(childStyle, '160px') || 160;
           const maxChildW = childStyle['max-width']
-            ? resolveCssLength(childStyle['max-width'], breakpointWidth, DEFAULT_MEASUREMENT_HEIGHT)
+            ? resolveCssLength(childStyle['max-width'], viewport)
             : availableW;
           const itemW = Math.min(
             maxChildW,
@@ -343,29 +346,19 @@ function createCssAwareMeasurer() {
     }
 
     const win = {
-      innerWidth: breakpointWidth,
-      innerHeight: DEFAULT_MEASUREMENT_HEIGHT,
+      innerWidth: viewport.width,
+      innerHeight: viewport.height,
       getComputedStyle: (el: Element) => {
         const computed = styleFor(el);
-        const flexTokens = (computed.flex ?? '').trim().split(/\s+/);
-        const flexBasis =
-          computed['flex-basis'] ??
-          (flexTokens[2] && flexTokens[2].endsWith('px') ? flexTokens[2] : 'auto');
-        const gapPx = resolveCssLength(
-          computed.gap,
-          breakpointWidth,
-          DEFAULT_MEASUREMENT_HEIGHT,
-        );
+        const basisPx = getFlexBasisPx(computed, '0px');
+        const flexBasis = basisPx > 0 ? `${basisPx}px` : 'auto';
+        const gapPx = resolveCssLength(computed.gap, viewport);
         const colGapPx = computed['column-gap']
-          ? resolveCssLength(computed['column-gap'], breakpointWidth, DEFAULT_MEASUREMENT_HEIGHT)
+          ? resolveCssLength(computed['column-gap'], viewport)
           : gapPx;
-        const paddingPx = resolveCssLength(
-          computed['padding-left'] ?? computed.padding,
-          breakpointWidth,
-          DEFAULT_MEASUREMENT_HEIGHT,
-        );
+        const paddingPx = resolveCssLength(computed['padding-left'] ?? computed.padding, viewport);
         const fontSizePx = computed['font-size']
-          ? resolveCssLength(computed['font-size'], breakpointWidth, DEFAULT_MEASUREMENT_HEIGHT)
+          ? resolveCssLength(computed['font-size'], viewport)
           : 16;
 
         return {
