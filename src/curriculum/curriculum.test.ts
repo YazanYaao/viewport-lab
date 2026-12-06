@@ -5,74 +5,63 @@ import { runChallengeChecks } from '../checks/checkRunner';
 import { CHALLENGES, SANDBOX_SCAFFOLDS } from './curriculum';
 import type { ModuleId } from './types';
 
-const TICKET_07_MODULES: ModuleId[] = ['flexbox', 'grid', 'media-queries'];
+const CORE_LAYOUT_MODULES: ModuleId[] = ['flexbox', 'grid', 'media-queries'];
 
-interface EvaluatedRules {
-  bySelector: Map<string, Record<string, string>>;
-}
-
-function collectDeclsInto(
-  blockNode: SyntaxNode,
+function applyRuleSetNode(
+  ruleNode: SyntaxNode,
   css: string,
-  selector: string,
-  target: Map<string, Record<string, string>>,
+  bySelector: Map<string, Record<string, string>>,
 ) {
-  const existing = target.get(selector) ?? {};
-  for (let d = blockNode.firstChild; d; d = d.nextSibling) {
-    if (d.name !== 'Declaration') continue;
-    const prop = d.getChild('PropertyName');
-    const colon = d.getChild(':');
-    if (!prop || !colon) continue;
-    const name = css.slice(prop.from, prop.to).trim().toLowerCase();
-    const val = css
-      .slice(colon.to, d.to)
-      .replace(/;$/, '')
-      .trim();
-    existing[name] = val;
+  const blockNode = ruleNode.getChild('Block');
+  if (!blockNode) return;
+  const rawSelector = css.slice(ruleNode.from, blockNode.from).trim();
+
+  for (const selector of rawSelector.split(',').map((s) => s.trim())) {
+    const existing = bySelector.get(selector) ?? {};
+    for (let decl = blockNode.firstChild; decl; decl = decl.nextSibling) {
+      if (decl.name !== 'Declaration') continue;
+      const propNode = decl.getChild('PropertyName');
+      const colonNode = decl.getChild(':');
+      if (!propNode || !colonNode) continue;
+      const propName = css.slice(propNode.from, propNode.to).trim().toLowerCase();
+      const propValue = css.slice(colonNode.to, decl.to).replace(/;$/, '').trim();
+      existing[propName] = propValue;
+    }
+    bySelector.set(selector, existing);
   }
-  target.set(selector, existing);
 }
 
-function evaluateCssAtWidth(css: string, width: number): EvaluatedRules {
+function evaluateCssAtWidth(css: string, width: number): Map<string, Record<string, string>> {
   const tree = cssLanguage.parser.parse(css);
   const bySelector = new Map<string, Record<string, string>>();
 
   for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
     if (node.name === 'RuleSet') {
-      const block = node.getChild('Block');
-      if (!block) continue;
-      const rawSel = css.slice(node.from, block.from).trim();
-      for (const sel of rawSel.split(',').map((s) => s.trim())) {
-        collectDeclsInto(block, css, sel, bySelector);
-      }
+      applyRuleSetNode(node, css, bySelector);
     } else if (node.name === 'MediaStatement') {
-      const block = node.getChild('Block');
-      if (!block) continue;
-      const prelude = css.slice(node.from, block.from);
+      const blockNode = node.getChild('Block');
+      if (!blockNode) continue;
+      const prelude = css.slice(node.from, blockNode.from);
       const minMatch = prelude.match(/min-width:\s*(\d+)px/i);
       const minW = minMatch ? Number(minMatch[1]) : 0;
       if (width >= minW) {
-        for (let inner = block.firstChild; inner; inner = inner.nextSibling) {
-          if (inner.name !== 'RuleSet') continue;
-          const innerBlock = inner.getChild('Block');
-          if (!innerBlock) continue;
-          const rawSel = css.slice(inner.from, innerBlock.from).trim();
-          for (const sel of rawSel.split(',').map((s) => s.trim())) {
-            collectDeclsInto(innerBlock, css, sel, bySelector);
+        for (let inner = blockNode.firstChild; inner; inner = inner.nextSibling) {
+          if (inner.name === 'RuleSet') {
+            applyRuleSetNode(inner, css, bySelector);
           }
         }
       }
     }
   }
 
-  return { bySelector };
+  return bySelector;
 }
 
 function createCssAwareMeasurer() {
   return async (html: string, css: string, breakpointWidth: number) => {
     const doc = document.implementation.createHTMLDocument('curriculum-check');
     doc.body.innerHTML = html;
-    const { bySelector } = evaluateCssAtWidth(css, breakpointWidth);
+    const bySelector = evaluateCssAtWidth(css, breakpointWidth);
 
     const styleFor = (el: Element): Record<string, string> => {
       const merged: Record<string, string> = {};
@@ -86,29 +75,36 @@ function createCssAwareMeasurer() {
       return merged;
     };
 
-    // Derive deterministic DOMRects from computed Flexbox / Grid rules
     const allEls = Array.from(doc.body.querySelectorAll('*'));
     for (const el of allEls) {
-      const st = styleFor(el);
+      const parentStyle = styleFor(el);
       const children = Array.from(el.children);
       if (children.length === 0) continue;
 
-      const display = st.display ?? 'block';
-      const gapPx = parseFloat(st.gap ?? st['column-gap'] ?? '0') || 0;
+      const display = parentStyle.display ?? 'block';
+      const gapPx = parseFloat(parentStyle.gap ?? parentStyle['column-gap'] ?? '0') || 0;
       const availableW = Math.max(200, breakpointWidth - 40);
 
       if (display === 'flex' || display === 'inline-flex') {
-        const dir = st['flex-direction'] ?? 'row';
-        const wrap = (st['flex-wrap'] ?? 'nowrap') === 'wrap';
+        const dir = parentStyle['flex-direction'] ?? 'row';
+        const wrap = (parentStyle['flex-wrap'] ?? 'nowrap') === 'wrap';
         let x = 20;
         let y = 100;
 
         children.forEach((child, idx) => {
-          const cst = styleFor(child);
-          const flexTokens = (cst.flex ?? '').trim().split(/\s+/);
-          const basisStr = cst['flex-basis'] ?? flexTokens[2] ?? '160px';
+          const childStyle = styleFor(child);
+          const flexTokens = (childStyle.flex ?? '').trim().split(/\s+/);
+          const basisStr = childStyle['flex-basis'] ?? flexTokens[2] ?? '160px';
           const basisPx = parseFloat(basisStr) || 160;
-          const itemW = dir === 'column' ? availableW : wrap ? Math.min(availableW, Math.max(basisPx, Math.floor((availableW - gapPx * 2) / children.length))) : Math.max(basisPx, 220);
+          const itemW =
+            dir === 'column'
+              ? availableW
+              : wrap
+                ? Math.min(
+                    availableW,
+                    Math.max(basisPx, Math.floor((availableW - gapPx * 2) / children.length)),
+                  )
+                : Math.max(basisPx, 220);
 
           if (dir === 'row' && wrap && idx > 0 && x + itemW > availableW + 20) {
             x = 20;
@@ -128,17 +124,17 @@ function createCssAwareMeasurer() {
           }
         });
       } else if (display === 'grid' || display === 'inline-grid') {
-        const gtc = st['grid-template-columns'] ?? '1fr';
+        const gridCols = parentStyle['grid-template-columns'] ?? '1fr';
         let cols = 1;
-        const repeatNum = gtc.match(/repeat\(\s*(\d+)/);
-        const minmaxMatch = gtc.match(/minmax\(\s*(\d+)px/);
+        const repeatNum = gridCols.match(/repeat\(\s*(\d+)/);
+        const minmaxMatch = gridCols.match(/minmax\(\s*(\d+)px/);
         if (repeatNum) {
           cols = Number(repeatNum[1]);
         } else if (minmaxMatch) {
           const minCol = Number(minmaxMatch[1]);
           cols = Math.max(1, Math.floor((availableW + gapPx) / (minCol + gapPx)));
         } else {
-          cols = gtc.trim().split(/\s+/).length;
+          cols = gridCols.trim().split(/\s+/).length;
         }
 
         const colW = Math.floor((availableW - gapPx * (cols - 1)) / cols);
@@ -146,8 +142,8 @@ function createCssAwareMeasurer() {
         let rowCursor = 0;
 
         children.forEach((child) => {
-          const cst = styleFor(child);
-          const gridCol = cst['grid-column'] ?? '';
+          const childStyle = styleFor(child);
+          const gridCol = childStyle['grid-column'] ?? '';
           let span = 1;
           if (gridCol.includes('1 / -1')) {
             span = cols;
@@ -161,12 +157,12 @@ function createCssAwareMeasurer() {
             rowCursor += 1;
           }
 
-          const w = colW * span + gapPx * (span - 1);
+          const width = colW * span + gapPx * (span - 1);
           const x = 20 + colCursor * (colW + gapPx);
           const y = 100 + rowCursor * (120 + gapPx);
           Object.defineProperty(child, 'getBoundingClientRect', {
             configurable: true,
-            value: () => new DOMRect(x, y, w, 100),
+            value: () => new DOMRect(x, y, width, 100),
           });
 
           colCursor += span;
@@ -181,22 +177,24 @@ function createCssAwareMeasurer() {
     const win = {
       innerWidth: breakpointWidth,
       getComputedStyle: (el: Element) => {
-        const st = styleFor(el);
-        const flexTokens = (st.flex ?? '').trim().split(/\s+/);
-        const flexBasis = st['flex-basis'] ?? (flexTokens[2] && flexTokens[2].endsWith('px') ? flexTokens[2] : 'auto');
-        const gap = st.gap ?? '0px';
+        const computed = styleFor(el);
+        const flexTokens = (computed.flex ?? '').trim().split(/\s+/);
+        const flexBasis =
+          computed['flex-basis'] ??
+          (flexTokens[2] && flexTokens[2].endsWith('px') ? flexTokens[2] : 'auto');
+        const gap = computed.gap ?? '0px';
         return {
-          display: st.display ?? 'block',
-          flexDirection: st['flex-direction'] ?? 'row',
-          flexWrap: st['flex-wrap'] ?? 'nowrap',
-          justifyContent: st['justify-content'] ?? 'normal',
+          display: computed.display ?? 'block',
+          flexDirection: computed['flex-direction'] ?? 'row',
+          flexWrap: computed['flex-wrap'] ?? 'nowrap',
+          justifyContent: computed['justify-content'] ?? 'normal',
           gap,
-          columnGap: st['column-gap'] ?? gap,
-          rowGap: st['row-gap'] ?? gap,
+          columnGap: computed['column-gap'] ?? gap,
+          rowGap: computed['row-gap'] ?? gap,
           flexBasis,
-          minWidth: st['min-width'] ?? '0px',
-          gridTemplateColumns: st['grid-template-columns'] ?? 'none',
-          gridColumn: st['grid-column'] ?? 'auto',
+          minWidth: computed['min-width'] ?? '0px',
+          gridTemplateColumns: computed['grid-template-columns'] ?? 'none',
+          gridColumn: computed['grid-column'] ?? 'auto',
         } as CSSStyleDeclaration;
       },
     } as unknown as Window;
@@ -205,9 +203,9 @@ function createCssAwareMeasurer() {
   };
 }
 
-describe('Ticket 07 curriculum: Flexbox, CSS Grid & Media Queries', () => {
+describe('Core layout curriculum: Flexbox, CSS Grid & Media Queries', () => {
   it('provides 3 progressive Challenges and 1 Sandbox Scaffold for each of the 3 Modules', () => {
-    for (const modId of TICKET_07_MODULES) {
+    for (const modId of CORE_LAYOUT_MODULES) {
       const challenges = CHALLENGES.filter((c) => c.moduleId === modId);
       expect(challenges).toHaveLength(3);
       expect(challenges.map((c) => c.difficulty)).toEqual(['Starter', 'Core', 'Pattern']);
@@ -217,7 +215,7 @@ describe('Ticket 07 curriculum: Flexbox, CSS Grid & Media Queries', () => {
 
   it('fails starterCss and passes targetCss across all 9 Challenges in runChallengeChecks', async () => {
     const measureAtBreakpoint = createCssAwareMeasurer();
-    const targetChallenges = CHALLENGES.filter((c) => TICKET_07_MODULES.includes(c.moduleId));
+    const targetChallenges = CHALLENGES.filter((c) => CORE_LAYOUT_MODULES.includes(c.moduleId));
     expect(targetChallenges).toHaveLength(9);
 
     for (const challenge of targetChallenges) {

@@ -144,28 +144,31 @@ export const GRID_CHALLENGES: ChallengeDefinition[] = [
       ),
       {
         id: 'dash-tablet-two-col',
-        label: 'Place sidebar and main side-by-side while header spans full width at Tablet (768px)',
+        label:
+          'Place sidebar and main side-by-side while header and footer span full width at Tablet (768px)',
         breakpoint: 768,
         evaluate: ({ doc }) => {
           const header = doc.querySelector('.dash-header');
           const sidebar = doc.querySelector('.dash-sidebar');
           const main = doc.querySelector('.dash-main');
-          if (!header || !sidebar || !main) {
+          const footer = doc.querySelector('.dash-footer');
+          if (!header || !sidebar || !main || !footer) {
             return { passed: false, reason: 'Missing dashboard regions.' };
           }
           const hRect = header.getBoundingClientRect();
           const sRect = sidebar.getBoundingClientRect();
           const mRect = main.getBoundingClientRect();
+          const fRect = footer.getBoundingClientRect();
           if (mRect.left <= sRect.left) {
             return {
               passed: false,
               reason: 'Expected .dash-main beside .dash-sidebar at 768px.',
             };
           }
-          if (hRect.width <= sRect.width + 40) {
+          if (hRect.width <= sRect.width + 40 || fRect.width <= sRect.width + 40) {
             return {
               passed: false,
-              reason: 'Expected .dash-header to span full dashboard width at 768px.',
+              reason: 'Expected .dash-header and .dash-footer to span full width at 768px.',
             };
           }
           return { passed: true };

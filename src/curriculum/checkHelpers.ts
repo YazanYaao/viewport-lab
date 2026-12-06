@@ -67,14 +67,16 @@ export function expectStackedVertically(
       if (items.length < 2) {
         return { passed: false, reason: `Expected at least 2 ${itemSelector} elements.` };
       }
-      const r0 = items[0].getBoundingClientRect();
-      const r1 = items[1].getBoundingClientRect();
-      return r1.top > r0.top
-        ? { passed: true }
-        : {
+      const rects = items.map((el) => el.getBoundingClientRect());
+      for (let i = 1; i < rects.length; i++) {
+        if (rects[i].top <= rects[i - 1].top) {
+          return {
             passed: false,
-            reason: `Expected ${itemSelector} items to stack vertically at ${breakpoint}px.`,
+            reason: `Expected all ${itemSelector} items to stack vertically at ${breakpoint}px.`,
           };
+        }
+      }
+      return { passed: true };
     },
   };
 }

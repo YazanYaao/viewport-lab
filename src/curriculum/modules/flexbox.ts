@@ -98,7 +98,7 @@ export const FLEXBOX_CHALLENGES: ChallengeDefinition[] = [
 
 .card-row {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   flex-wrap: wrap;
   gap: 16px;
 }
@@ -292,6 +292,13 @@ export const FLEXBOX_CHALLENGES: ChallengeDefinition[] = [
               };
         },
       },
+      expectMinGap(
+        '.split-header',
+        16,
+        'Use at least 16px gap on .split-header at Desktop (1280px)',
+        1280,
+        'split-header-gap',
+      ),
     ],
   },
   {
@@ -375,6 +382,22 @@ export const FLEXBOX_CHALLENGES: ChallengeDefinition[] = [
         1280,
         'sidebar-feed-desktop-gap',
       ),
+      {
+        id: 'sidebar-feed-basis',
+        label: 'Give .feed-panel flex-basis >= 320px on Desktop (1280px)',
+        breakpoint: 1280,
+        evaluate: ({ doc, win }) => {
+          const feed = doc.querySelector('.feed-panel');
+          if (!feed) return { passed: false, reason: 'Missing .feed-panel element.' };
+          const basisPx = parseFloat(win.getComputedStyle(feed).flexBasis || '0');
+          return !Number.isNaN(basisPx) && basisPx >= 320
+            ? { passed: true }
+            : {
+                passed: false,
+                reason: `Expected .feed-panel flex-basis >= 320px (got ${Number.isNaN(basisPx) ? 0 : basisPx}px).`,
+              };
+        },
+      },
     ],
   },
 ];
