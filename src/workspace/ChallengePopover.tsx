@@ -4,6 +4,7 @@ import type { ChallengeDefinition, CheckResult } from '../curriculum/types';
 interface ChallengePopoverProps {
   challenge: ChallengeDefinition;
   moduleChallenges: ChallengeDefinition[];
+  solvedChallengeIds: string[];
   checkResults: CheckResult[] | null;
   passedCount: number;
   onSelectChallenge: (challengeId: string) => void;
@@ -12,10 +13,13 @@ interface ChallengePopoverProps {
 export function ChallengePopover({
   challenge,
   moduleChallenges,
+  solvedChallengeIds,
   checkResults,
   passedCount,
   onSelectChallenge,
 }: ChallengePopoverProps) {
+  const isSolved = solvedChallengeIds.includes(challenge.id);
+
   return (
     <div className="mt-2 w-96 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -24,6 +28,14 @@ export function ChallengePopover({
           <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
             {challenge.difficulty}
           </span>
+          {isSolved && (
+            <span
+              data-testid="challenge-solved-badge"
+              className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300"
+            >
+              ✓ Solved
+            </span>
+          )}
         </div>
         <select
           aria-label="Select Challenge"
@@ -31,11 +43,14 @@ export function ChallengePopover({
           onChange={(e) => onSelectChallenge(e.target.value)}
           className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300"
         >
-          {moduleChallenges.map((ch) => (
-            <option key={ch.id} value={ch.id}>
-              {ch.title}
-            </option>
-          ))}
+          {moduleChallenges.map((ch) => {
+            const solved = solvedChallengeIds.includes(ch.id);
+            return (
+              <option key={ch.id} value={ch.id}>
+                {solved ? `✓ ${ch.title}` : ch.title}
+              </option>
+            );
+          })}
         </select>
       </div>
       <p className="mb-2 text-xs leading-relaxed text-slate-300">{challenge.summary}</p>

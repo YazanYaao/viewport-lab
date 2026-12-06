@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import * as checkRunner from './checks/checkRunner';
 import App from './App';
 
 function getStageSrcDoc(): string {
@@ -391,5 +392,48 @@ describe('viewport-lab workspace shell', () => {
         screen.getByRole('combobox', { name: /select challenge/i }).querySelectorAll('option'),
       ).toHaveLength(3);
     }
+  });
+
+  it('persists solved Challenges, drafts, mode, Overlay, and Stage size across workspace remounts and supports Challenge reset', async () => {
+    const checkSpy = vi.spyOn(checkRunner, 'runChallengeChecks').mockResolvedValue([
+      { checkId: 'flexbox-wrap-mobile', label: 'Wrap', breakpoint: 375, passed: true },
+      { checkId: 'flexbox-gap-tablet', label: 'Gap', breakpoint: 768, passed: true },
+      { checkId: 'flexbox-columns-desktop', label: 'Cols', breakpoint: 1280, passed: true },
+    ]);
+
+    const firstMount = render(<App />);
+
+    // Customize Stage, Overlay, and Challenge CSS, then pass Check Solution
+    fireEvent.click(screen.getByRole('button', { name: /desktop/i }));
+    fireEvent.click(screen.getByRole('button', { name: /overlay/i }));
+    fireEvent.change(screen.getByRole('slider', { name: /^gap$/i }), { target: { value: '24' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /check solution/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('solved-count')).toHaveTextContent('1/15 solved');
+    });
+    expect(screen.getByTestId('challenge-solved-badge')).toHaveTextContent(/solved/i);
+    expect(
+      (screen.getByRole('combobox', { name: /select challenge/i }) as HTMLSelectElement)
+        .selectedOptions[0].textContent,
+    ).toContain('✓');
+
+    checkSpy.mockRestore();
+
+    // Unmount and remount to simulate page reload
+    firstMount.unmount();
+    render(<App />);
+
+    expect(screen.getByText('1280 × 560 px')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /overlay/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('solved-count')).toHaveTextContent('1/15 solved');
+    expect(getStageSrcDoc()).toContain('gap: 24px;');
+
+    // Resetting Challenge restores starterCss in Stage & storage while keeping solved status
+    fireEvent.click(screen.getByRole('button', { name: /reset css/i }));
+    await waitFor(() => {
+      expect(getStageSrcDoc()).toContain('gap: 8px;');
+    });
+    expect(screen.getByTestId('solved-count')).toHaveTextContent('1/15 solved');
   });
 });

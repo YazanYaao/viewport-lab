@@ -17,4 +17,9 @@ if (typeof Range !== 'undefined') {
 
 afterEach(() => {
   cleanup();
+  try {
+    window.localStorage.clear();
+  } catch {
+    // ignore storage errors in cleanup
+  }
 });

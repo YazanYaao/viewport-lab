@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -23,11 +23,14 @@ import {
   type VisualControlsState,
 } from '../editor/cssSync';
 import { VisualControlsPanel } from '../editor/VisualControlsPanel';
+import {
+  loadWorkspaceState,
+  saveWorkspaceState,
+  WORKSPACE_STORAGE_VERSION,
+} from '../persistence/workspaceStorage';
 import { BREAKPOINT_PRESETS, type StageDimensions } from '../stage/breakpoints';
 import { Stage } from '../stage/Stage';
 import { ChallengePopover } from './ChallengePopover';
-
-const INITIAL_PRESET = BREAKPOINT_PRESETS[1];
 
 function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
   const next = { ...record };
@@ -36,25 +39,61 @@ function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
 }
 
 export function StageFirstWorkspace() {
-  const [mode, setMode] = useState<WorkspaceMode>('challenge');
-  const [challengeModuleId, setChallengeModuleId] = useState<ModuleId>('flexbox');
-  const [challengeId, setChallengeId] = useState<string>(CHALLENGES[0].id);
-  const [sandboxModuleId, setSandboxModuleId] = useState<ModuleId>('flexbox');
-  const [cssDrafts, setCssDrafts] = useState<Record<string, string>>({});
-  const [sandboxCssDrafts, setSandboxCssDrafts] = useState<Record<string, string>>({});
-  const [sandboxHtmlDrafts, setSandboxHtmlDrafts] = useState<Record<string, string>>({});
+  const [initialState] = useState(loadWorkspaceState);
+  const [mode, setMode] = useState<WorkspaceMode>(initialState.mode);
+  const [challengeModuleId, setChallengeModuleId] = useState<ModuleId>(
+    initialState.challengeModuleId,
+  );
+  const [challengeId, setChallengeId] = useState<string>(initialState.challengeId);
+  const [sandboxModuleId, setSandboxModuleId] = useState<ModuleId>(initialState.sandboxModuleId);
+  const [solvedChallengeIds, setSolvedChallengeIds] = useState<string[]>(
+    initialState.solvedChallengeIds,
+  );
+  const [cssDrafts, setCssDrafts] = useState<Record<string, string>>(
+    initialState.challengeCssDrafts,
+  );
+  const [sandboxCssDrafts, setSandboxCssDrafts] = useState<Record<string, string>>(
+    initialState.sandboxCssDrafts,
+  );
+  const [sandboxHtmlDrafts, setSandboxHtmlDrafts] = useState<Record<string, string>>(
+    initialState.sandboxHtmlDrafts,
+  );
   const [editorTab, setEditorTab] = useState<'css' | 'html'>('css');
-  const [stageSize, setStageSize] = useState<StageDimensions>({
-    width: INITIAL_PRESET.width,
-    height: INITIAL_PRESET.height,
-  });
+  const [stageSize, setStageSize] = useState<StageDimensions>(initialState.stageSize);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [challengeDetailsOpen, setChallengeDetailsOpen] = useState<boolean>(false);
-  const [showOverlay, setShowOverlay] = useState<boolean>(false);
+  const [showOverlay, setShowOverlay] = useState<boolean>(initialState.showOverlay);
   const [showTargetPreview, setShowTargetPreview] = useState<boolean>(false);
   const [checkResults, setCheckResults] = useState<CheckResult[] | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const lastValidControlsRef = useRef<Record<string, VisualControlsState>>({});
+
+  useEffect(() => {
+    saveWorkspaceState({
+      version: WORKSPACE_STORAGE_VERSION,
+      mode,
+      challengeModuleId,
+      challengeId,
+      sandboxModuleId,
+      solvedChallengeIds,
+      challengeCssDrafts: cssDrafts,
+      sandboxCssDrafts,
+      sandboxHtmlDrafts,
+      showOverlay,
+      stageSize,
+    });
+  }, [
+    mode,
+    challengeModuleId,
+    challengeId,
+    sandboxModuleId,
+    solvedChallengeIds,
+    cssDrafts,
+    sandboxCssDrafts,
+    sandboxHtmlDrafts,
+    showOverlay,
+    stageSize,
+  ]);
 
   const activeModuleId = mode === 'challenge' ? challengeModuleId : sandboxModuleId;
 
@@ -94,6 +133,7 @@ export function StageFirstWorkspace() {
   }
 
   const passedCount = checkResults ? checkResults.filter((r) => r.passed).length : 0;
+  const activeChallengeSolved = solvedChallengeIds.includes(activeChallenge.id);
 
   const handleSelectModule = (nextModuleId: ModuleId) => {
     if (mode === 'sandbox') {
@@ -165,6 +205,12 @@ export function StageFirstWorkspace() {
       );
       setCheckResults(results);
       setChallengeDetailsOpen(true);
+
+      if (results.length > 0 && results.every((r) => r.passed)) {
+        setSolvedChallengeIds((prev) =>
+          prev.includes(activeChallenge.id) ? prev : [...prev, activeChallenge.id],
+        );
+      }
     } finally {
       setIsChecking(false);
     }
@@ -228,22 +274,31 @@ export function StageFirstWorkspace() {
             </div>
 
             {mode === 'challenge' ? (
-              <button
-                type="button"
-                onClick={() => setChallengeDetailsOpen(!challengeDetailsOpen)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
-              >
-                <span>{activeChallenge.title}</span>
-                {checkResults && (
-                  <span
-                    className={`font-mono ${
-                      passedCount === checkResults.length ? 'text-emerald-400' : 'text-amber-300'
-                    }`}
-                  >
-                    {passedCount}/{checkResults.length}
-                  </span>
-                )}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setChallengeDetailsOpen(!challengeDetailsOpen)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+                >
+                  {activeChallengeSolved && <span className="text-emerald-400">✓</span>}
+                  <span>{activeChallenge.title}</span>
+                  {checkResults && (
+                    <span
+                      className={`font-mono ${
+                        passedCount === checkResults.length ? 'text-emerald-400' : 'text-amber-300'
+                      }`}
+                    >
+                      {passedCount}/{checkResults.length}
+                    </span>
+                  )}
+                </button>
+                <span
+                  data-testid="solved-count"
+                  className="font-mono text-[10px] text-slate-400"
+                >
+                  {solvedChallengeIds.length}/{CHALLENGES.length} solved
+                </span>
+              </>
             ) : (
               <select
                 aria-label="Select Scaffold"
@@ -264,6 +319,7 @@ export function StageFirstWorkspace() {
             <ChallengePopover
               challenge={activeChallenge}
               moduleChallenges={moduleChallenges}
+              solvedChallengeIds={solvedChallengeIds}
               checkResults={checkResults}
               passedCount={passedCount}
               onSelectChallenge={handleSelectChallenge}

@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 (Production App Shell & Vitest Testing Seam), 04 (Off-Screen Check Runner & Target Preview), 06 (Sandbox Mode & Editable Scaffolds)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Passing all **Checks** in a **Challenge** marks it solved and displays a completion badge in the **Challenge** selector.
-- [ ] CSS/HTML edits, active mode/selection, solved status, and **Stage** dimensions persist across page reloads via versioned `localStorage`.
-- [ ] Corrupt, outdated, or unavailable `localStorage` data falls back safely to defaults without throwing errors.
-- [ ] Automated tests verify persistence round-trips, reset clearing, and corrupt-payload recovery.
+- [x] Passing all **Checks** in a **Challenge** marks it solved and displays a completion badge in the **Challenge** selector.
+- [x] CSS/HTML edits, active mode/selection, solved status, and **Stage** dimensions persist across page reloads via versioned `localStorage`.
+- [x] Corrupt, outdated, or unavailable `localStorage` data falls back safely to defaults without throwing errors.
+- [x] Automated tests verify persistence round-trips, reset clearing, and corrupt-payload recovery.
