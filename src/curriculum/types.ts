@@ -8,7 +8,6 @@ export type ModuleId =
 export interface ModuleDefinition {
   id: ModuleId;
   name: string;
-  shortDesc: string;
 }
 
 export interface ChallengeDefinition {

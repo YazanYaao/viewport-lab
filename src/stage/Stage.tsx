@@ -1,13 +1,13 @@
 import { buildStageDocument } from './buildStageDocument';
 
-interface StageFrameProps {
+interface StageProps {
   html: string;
   css: string;
   width: number;
   height: number;
 }
 
-export function StageFrame({ html, css, width, height }: StageFrameProps) {
+export function Stage({ html, css, width, height }: StageProps) {
   const srcDoc = buildStageDocument(html, css);
 
   return (

@@ -1,31 +1,11 @@
 import type { ChallengeDefinition, ModuleDefinition } from './types';
 
 export const MODULES: ModuleDefinition[] = [
-  {
-    id: 'flexbox',
-    name: 'Flexbox',
-    shortDesc: 'Wrapping tracks, direction shifts, and flex-basis sizing.',
-  },
-  {
-    id: 'grid',
-    name: 'CSS Grid',
-    shortDesc: 'Intrinsic auto-fit tracks and responsive template areas.',
-  },
-  {
-    id: 'media-queries',
-    name: 'Media Queries',
-    shortDesc: 'Mobile-first min-width Breakpoints and navigation shifts.',
-  },
-  {
-    id: 'container-queries',
-    name: 'Container Queries',
-    shortDesc: 'Component-level @container rules independent of viewport.',
-  },
-  {
-    id: 'fluid-units',
-    name: 'Fluid Units',
-    shortDesc: 'Smooth typography & spacing with clamp(), vw, and dvh.',
-  },
+  { id: 'flexbox', name: 'Flexbox' },
+  { id: 'grid', name: 'CSS Grid' },
+  { id: 'media-queries', name: 'Media Queries' },
+  { id: 'container-queries', name: 'Container Queries' },
+  { id: 'fluid-units', name: 'Fluid Units' },
 ];
 
 export const CHALLENGES: ChallengeDefinition[] = [
@@ -108,6 +88,48 @@ export const CHALLENGES: ChallengeDefinition[] = [
 }`,
   },
   {
+    id: 'flexbox-split-header',
+    moduleId: 'flexbox',
+    title: 'Flexbox Split Header',
+    difficulty: 'Core',
+    summary:
+      'Keep brand title and action buttons cleanly aligned and wrapping gracefully when space narrows.',
+    goal: 'Use justify-content: space-between with flex-wrap: wrap and an accessible gap on the header bar.',
+    htmlScaffold: `<header class="split-header">
+  <div class="brand-group">
+    <span class="brand-name">viewport-lab</span>
+    <span class="brand-sub">Responsive Layout Studio</span>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn">Docs</button>
+    <button type="button" class="btn primary">Launch</button>
+  </div>
+</header>`,
+    starterCss: `.split-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px;
+  padding: 16px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  font-family: system-ui, sans-serif;
+}
+.brand-name { display: block; font-weight: 700; color: #f8fafc; }
+.brand-sub { display: block; font-size: 12px; color: #94a3b8; }
+.actions { display: flex; gap: 8px; }
+.btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+.btn.primary { background: #38bdf8; color: #0f172a; border-color: #38bdf8; font-weight: 600; }`,
+  },
+  {
     id: 'grid-auto-fit',
     moduleId: 'grid',
     title: 'Auto-Fit Feature Grid',
@@ -117,7 +139,7 @@ export const CHALLENGES: ChallengeDefinition[] = [
     goal: 'Use CSS Grid with minmax(220px, 1fr) and at least 16px gap.',
     htmlScaffold: `<main class="shell">
   <h1 class="grid-title">Intrinsic Grid</h1>
-  <section class="card-row">
+  <section class="card-grid">
     <article class="card"><strong>01</strong><p>Auto-fit track</p></article>
     <article class="card"><strong>02</strong><p>Zero breakpoints</p></article>
     <article class="card"><strong>03</strong><p>Fluid columns</p></article>
@@ -126,7 +148,7 @@ export const CHALLENGES: ChallengeDefinition[] = [
 </main>`,
     starterCss: `.shell { padding: 20px; font-family: system-ui, sans-serif; }
 .grid-title { margin: 0 0 14px; font-size: 20px; color: #f8fafc; }
-.card-row {
+.card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;

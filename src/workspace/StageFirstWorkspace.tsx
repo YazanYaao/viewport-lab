@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp, Code2, Layers, RotateCcw } from 'lucide-react';
 import { CHALLENGES, MODULES } from '../curriculum/curriculum';
 import type { ModuleId } from '../curriculum/types';
-import { StageFrame } from '../stage/StageFrame';
+import { Stage } from '../stage/Stage';
 
 const DEFAULT_STAGE_WIDTH = 768;
 const DEFAULT_STAGE_HEIGHT = 540;
@@ -91,9 +91,14 @@ export function StageFirstWorkspace() {
           {challengeDetailsOpen && (
             <div className="mt-2 w-80 rounded-xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-sky-300">
-                  {activeChallenge.title}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-sky-300">
+                    {activeChallenge.title}
+                  </span>
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                    {activeChallenge.difficulty}
+                  </span>
+                </div>
                 <select
                   aria-label="Select Challenge"
                   value={activeChallenge.id}
@@ -120,7 +125,7 @@ export function StageFirstWorkspace() {
 
       {/* Stage-First Workspace */}
       <main className="flex min-h-0 flex-1 items-start justify-center overflow-auto px-6 py-4">
-        <StageFrame
+        <Stage
           html={activeChallenge.htmlScaffold}
           css={activeCss}
           width={DEFAULT_STAGE_WIDTH}

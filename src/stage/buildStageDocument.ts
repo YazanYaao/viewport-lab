@@ -1,4 +1,7 @@
 export function buildStageDocument(htmlScaffold: string, css: string): string {
+  // Prevent raw user CSS containing `</style>` from closing the <style> tag prematurely.
+  const safeCss = css.replace(/<\/style/gi, '<\\/style');
+
   return `<!doctype html>
 <html>
 <head>
@@ -13,7 +16,7 @@ export function buildStageDocument(htmlScaffold: string, css: string): string {
     background: #0f172a;
     color: #e2e8f0;
   }
-  ${css}
+  ${safeCss}
 </style>
 </head>
 <body>${htmlScaffold}</body>
