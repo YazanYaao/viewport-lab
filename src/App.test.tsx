@@ -374,21 +374,22 @@ describe('viewport-lab workspace shell', () => {
     expect(readOnlyHtml).toHaveAttribute('aria-readonly', 'true');
   });
 
-  it('exposes 3 progressive Challenges in HUD navigation for Flexbox, CSS Grid, and Media Queries', () => {
+  it('exposes 3 progressive Challenges in HUD navigation across all 5 Modules (15 total)', () => {
     render(<App />);
 
     const moduleSelect = screen.getByRole('combobox', { name: /select module/i });
 
     // Flexbox has 3 Challenges
     fireEvent.click(screen.getByRole('button', { name: /flexbox card row/i }));
-    expect(screen.getByRole('combobox', { name: /select challenge/i }).querySelectorAll('option')).toHaveLength(3);
+    expect(
+      screen.getByRole('combobox', { name: /select challenge/i }).querySelectorAll('option'),
+    ).toHaveLength(3);
 
-    // CSS Grid has 3 Challenges
-    fireEvent.change(moduleSelect, { target: { value: 'grid' } });
-    expect(screen.getByRole('combobox', { name: /select challenge/i }).querySelectorAll('option')).toHaveLength(3);
-
-    // Media Queries has 3 Challenges
-    fireEvent.change(moduleSelect, { target: { value: 'media-queries' } });
-    expect(screen.getByRole('combobox', { name: /select challenge/i }).querySelectorAll('option')).toHaveLength(3);
+    for (const modId of ['grid', 'media-queries', 'container-queries', 'fluid-units']) {
+      fireEvent.change(moduleSelect, { target: { value: modId } });
+      expect(
+        screen.getByRole('combobox', { name: /select challenge/i }).querySelectorAll('option'),
+      ).toHaveLength(3);
+    }
   });
 });
