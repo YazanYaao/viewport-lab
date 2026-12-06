@@ -26,7 +26,7 @@ import { VisualControlsPanel } from '../editor/VisualControlsPanel';
 import {
   loadWorkspaceState,
   saveWorkspaceState,
-  WORKSPACE_STORAGE_VERSION,
+  type PersistedWorkspaceState,
 } from '../persistence/workspaceStorage';
 import { BREAKPOINT_PRESETS, type StageDimensions } from '../stage/breakpoints';
 import { Stage } from '../stage/Stage';
@@ -39,61 +39,31 @@ function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
 }
 
 export function StageFirstWorkspace() {
-  const [initialState] = useState(loadWorkspaceState);
-  const [mode, setMode] = useState<WorkspaceMode>(initialState.mode);
-  const [challengeModuleId, setChallengeModuleId] = useState<ModuleId>(
-    initialState.challengeModuleId,
-  );
-  const [challengeId, setChallengeId] = useState<string>(initialState.challengeId);
-  const [sandboxModuleId, setSandboxModuleId] = useState<ModuleId>(initialState.sandboxModuleId);
-  const [solvedChallengeIds, setSolvedChallengeIds] = useState<string[]>(
-    initialState.solvedChallengeIds,
-  );
-  const [cssDrafts, setCssDrafts] = useState<Record<string, string>>(
-    initialState.challengeCssDrafts,
-  );
-  const [sandboxCssDrafts, setSandboxCssDrafts] = useState<Record<string, string>>(
-    initialState.sandboxCssDrafts,
-  );
-  const [sandboxHtmlDrafts, setSandboxHtmlDrafts] = useState<Record<string, string>>(
-    initialState.sandboxHtmlDrafts,
-  );
+  const [persisted, setPersisted] = useState<PersistedWorkspaceState>(loadWorkspaceState);
   const [editorTab, setEditorTab] = useState<'css' | 'html'>('css');
-  const [stageSize, setStageSize] = useState<StageDimensions>(initialState.stageSize);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [challengeDetailsOpen, setChallengeDetailsOpen] = useState<boolean>(false);
-  const [showOverlay, setShowOverlay] = useState<boolean>(initialState.showOverlay);
   const [showTargetPreview, setShowTargetPreview] = useState<boolean>(false);
   const [checkResults, setCheckResults] = useState<CheckResult[] | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const lastValidControlsRef = useRef<Record<string, VisualControlsState>>({});
 
   useEffect(() => {
-    saveWorkspaceState({
-      version: WORKSPACE_STORAGE_VERSION,
-      mode,
-      challengeModuleId,
-      challengeId,
-      sandboxModuleId,
-      solvedChallengeIds,
-      challengeCssDrafts: cssDrafts,
-      sandboxCssDrafts,
-      sandboxHtmlDrafts,
-      showOverlay,
-      stageSize,
-    });
-  }, [
+    saveWorkspaceState(persisted);
+  }, [persisted]);
+
+  const {
     mode,
     challengeModuleId,
     challengeId,
     sandboxModuleId,
     solvedChallengeIds,
-    cssDrafts,
+    challengeCssDrafts,
     sandboxCssDrafts,
     sandboxHtmlDrafts,
     showOverlay,
     stageSize,
-  ]);
+  } = persisted;
 
   const activeModuleId = mode === 'challenge' ? challengeModuleId : sandboxModuleId;
 
@@ -109,7 +79,7 @@ export function StageFirstWorkspace() {
 
   const activeCss =
     mode === 'challenge'
-      ? (cssDrafts[activeChallenge.id] ?? activeChallenge.starterCss)
+      ? (challengeCssDrafts[activeChallenge.id] ?? activeChallenge.starterCss)
       : (sandboxCssDrafts[activeScaffold.moduleId] ?? activeScaffold.starterCss);
 
   const activeHtml =
@@ -137,14 +107,15 @@ export function StageFirstWorkspace() {
 
   const handleSelectModule = (nextModuleId: ModuleId) => {
     if (mode === 'sandbox') {
-      setSandboxModuleId(nextModuleId);
+      setPersisted((prev) => ({ ...prev, sandboxModuleId: nextModuleId }));
       return;
     }
-    setChallengeModuleId(nextModuleId);
     const firstChallenge = CHALLENGES.find((c) => c.moduleId === nextModuleId);
-    if (firstChallenge) {
-      setChallengeId(firstChallenge.id);
-    }
+    setPersisted((prev) => ({
+      ...prev,
+      challengeModuleId: nextModuleId,
+      challengeId: firstChallenge ? firstChallenge.id : prev.challengeId,
+    }));
     setCheckResults(null);
     setShowTargetPreview(false);
   };
@@ -152,14 +123,17 @@ export function StageFirstWorkspace() {
   const handleSelectChallenge = (nextChallengeId: string) => {
     const found = CHALLENGES.find((c) => c.id === nextChallengeId);
     if (!found) return;
-    setChallengeModuleId(found.moduleId);
-    setChallengeId(found.id);
+    setPersisted((prev) => ({
+      ...prev,
+      challengeModuleId: found.moduleId,
+      challengeId: found.id,
+    }));
     setCheckResults(null);
     setShowTargetPreview(false);
   };
 
   const handleModeChange = (nextMode: WorkspaceMode) => {
-    setMode(nextMode);
+    setPersisted((prev) => ({ ...prev, mode: nextMode }));
     if (nextMode === 'sandbox') {
       setShowTargetPreview(false);
       setChallengeDetailsOpen(false);
@@ -168,16 +142,25 @@ export function StageFirstWorkspace() {
 
   const handleCssChange = (nextCss: string) => {
     if (mode === 'challenge') {
-      setCssDrafts((prev) => ({ ...prev, [activeChallenge.id]: nextCss }));
+      setPersisted((prev) => ({
+        ...prev,
+        challengeCssDrafts: { ...prev.challengeCssDrafts, [activeChallenge.id]: nextCss },
+      }));
       setCheckResults(null);
     } else {
-      setSandboxCssDrafts((prev) => ({ ...prev, [activeScaffold.moduleId]: nextCss }));
+      setPersisted((prev) => ({
+        ...prev,
+        sandboxCssDrafts: { ...prev.sandboxCssDrafts, [activeScaffold.moduleId]: nextCss },
+      }));
     }
   };
 
   const handleHtmlChange = (nextHtml: string) => {
     if (mode !== 'sandbox') return;
-    setSandboxHtmlDrafts((prev) => ({ ...prev, [activeScaffold.moduleId]: nextHtml }));
+    setPersisted((prev) => ({
+      ...prev,
+      sandboxHtmlDrafts: { ...prev.sandboxHtmlDrafts, [activeScaffold.moduleId]: nextHtml },
+    }));
   };
 
   const handleControlPatch = (patch: Partial<VisualControlsState>) => {
@@ -186,12 +169,26 @@ export function StageFirstWorkspace() {
 
   const handleReset = () => {
     if (mode === 'challenge') {
-      setCssDrafts((prev) => omitKey(prev, activeChallenge.id));
+      setPersisted((prev) => ({
+        ...prev,
+        challengeCssDrafts: omitKey(prev.challengeCssDrafts, activeChallenge.id),
+      }));
       setCheckResults(null);
     } else {
-      setSandboxCssDrafts((prev) => omitKey(prev, activeScaffold.moduleId));
-      setSandboxHtmlDrafts((prev) => omitKey(prev, activeScaffold.moduleId));
+      setPersisted((prev) => ({
+        ...prev,
+        sandboxCssDrafts: omitKey(prev.sandboxCssDrafts, activeScaffold.moduleId),
+        sandboxHtmlDrafts: omitKey(prev.sandboxHtmlDrafts, activeScaffold.moduleId),
+      }));
     }
+  };
+
+  const handleStageResize = (nextSize: StageDimensions) => {
+    setPersisted((prev) => ({ ...prev, stageSize: nextSize }));
+  };
+
+  const handleToggleOverlay = () => {
+    setPersisted((prev) => ({ ...prev, showOverlay: !prev.showOverlay }));
   };
 
   const handleRunChecks = async () => {
@@ -207,9 +204,12 @@ export function StageFirstWorkspace() {
       setChallengeDetailsOpen(true);
 
       if (results.length > 0 && results.every((r) => r.passed)) {
-        setSolvedChallengeIds((prev) =>
-          prev.includes(activeChallenge.id) ? prev : [...prev, activeChallenge.id],
-        );
+        setPersisted((prev) => ({
+          ...prev,
+          solvedChallengeIds: prev.solvedChallengeIds.includes(activeChallenge.id)
+            ? prev.solvedChallengeIds
+            : [...prev.solvedChallengeIds, activeChallenge.id],
+        }));
       }
     } finally {
       setIsChecking(false);
@@ -292,10 +292,7 @@ export function StageFirstWorkspace() {
                     </span>
                   )}
                 </button>
-                <span
-                  data-testid="solved-count"
-                  className="font-mono text-[10px] text-slate-400"
-                >
+                <span data-testid="solved-count" className="font-mono text-[10px] text-slate-400">
                   {solvedChallengeIds.length}/{CHALLENGES.length} solved
                 </span>
               </>
@@ -303,7 +300,12 @@ export function StageFirstWorkspace() {
               <select
                 aria-label="Select Scaffold"
                 value={activeScaffold.moduleId}
-                onChange={(e) => setSandboxModuleId(e.target.value as ModuleId)}
+                onChange={(e) =>
+                  setPersisted((prev) => ({
+                    ...prev,
+                    sandboxModuleId: e.target.value as ModuleId,
+                  }))
+                }
                 className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-amber-200 focus:outline-none"
               >
                 {SANDBOX_SCAFFOLDS.map((scaffold) => (
@@ -343,7 +345,7 @@ export function StageFirstWorkspace() {
                   key={preset.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setStageSize({ width: preset.width, height: preset.height })}
+                  onClick={() => handleStageResize({ width: preset.width, height: preset.height })}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
                     active
                       ? 'bg-sky-500 font-semibold text-slate-950'
@@ -363,7 +365,7 @@ export function StageFirstWorkspace() {
           <button
             type="button"
             aria-pressed={showOverlay}
-            onClick={() => setShowOverlay(!showOverlay)}
+            onClick={handleToggleOverlay}
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors ${
               showOverlay
                 ? 'bg-sky-500/20 font-semibold text-sky-300'
@@ -413,7 +415,7 @@ export function StageFirstWorkspace() {
             width={stageSize.width}
             height={stageSize.height}
             showOverlay={showOverlay}
-            onResize={setStageSize}
+            onResize={handleStageResize}
           />
         </div>
       </main>

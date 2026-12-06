@@ -422,18 +422,51 @@ describe('viewport-lab workspace shell', () => {
 
     // Unmount and remount to simulate page reload
     firstMount.unmount();
-    render(<App />);
+    const secondMount = render(<App />);
 
     expect(screen.getByText('1280 × 560 px')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /overlay/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('solved-count')).toHaveTextContent('1/15 solved');
     expect(getStageSrcDoc()).toContain('gap: 24px;');
 
-    // Resetting Challenge restores starterCss in Stage & storage while keeping solved status
+    // Resetting Challenge restores starterCss in Stage & storage while keeping solved status across reload
     fireEvent.click(screen.getByRole('button', { name: /reset css/i }));
     await waitFor(() => {
       expect(getStageSrcDoc()).toContain('gap: 8px;');
     });
+    secondMount.unmount();
+    const thirdMount = render(<App />);
+    expect(getStageSrcDoc()).toContain('gap: 8px;');
     expect(screen.getByTestId('solved-count')).toHaveTextContent('1/15 solved');
+
+    // Switch to Sandbox, edit HTML/CSS on a chosen Scaffold, remount to verify persistence, then Reset
+    fireEvent.click(screen.getByRole('button', { name: /^sandbox$/i }));
+    fireEvent.change(screen.getByRole('combobox', { name: /select scaffold/i }), {
+      target: { value: 'container-queries' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /html/i }));
+    const htmlEditor = screen.getByRole('textbox', { name: /html editor/i });
+    htmlEditor.textContent = '<div class="persisted-sandbox">Saved Sandbox</div>';
+    fireEvent.input(htmlEditor);
+    await waitFor(() => {
+      expect(getStageSrcDoc()).toContain('Saved Sandbox');
+    });
+
+    thirdMount.unmount();
+    const fourthMount = render(<App />);
+    expect(screen.getByRole('button', { name: /^sandbox$/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('combobox', { name: /select scaffold/i })).toHaveValue(
+      'container-queries',
+    );
+    expect(getStageSrcDoc()).toContain('Saved Sandbox');
+
+    fireEvent.click(screen.getByRole('button', { name: /^reset$/i }));
+    fourthMount.unmount();
+    render(<App />);
+    expect(getStageSrcDoc()).not.toContain('Saved Sandbox');
+    expect(getStageSrcDoc()).toContain('Container-Aware Card');
   });
 });

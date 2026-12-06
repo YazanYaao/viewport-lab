@@ -30,7 +30,8 @@ export interface PersistedWorkspaceState {
 
 const VALID_MODULE_IDS = new Set<string>(MODULES.map((m) => m.id));
 const VALID_CHALLENGE_IDS = new Set<string>(CHALLENGES.map((c) => c.id));
-const DEFAULT_STAGE = BREAKPOINT_PRESETS[1];
+const DEFAULT_STAGE =
+  BREAKPOINT_PRESETS.find((preset) => preset.id === 'tablet') ?? BREAKPOINT_PRESETS[0];
 
 export const DEFAULT_WORKSPACE_STATE: PersistedWorkspaceState = {
   version: WORKSPACE_STORAGE_VERSION,
@@ -58,6 +59,10 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function sanitizeModuleId(raw: unknown, fallback: ModuleId): ModuleId {
+  return typeof raw === 'string' && VALID_MODULE_IDS.has(raw) ? (raw as ModuleId) : fallback;
+}
+
 function sanitizeDraftMap(raw: unknown, allowedKeys: Set<string>): Record<string, string> {
   if (!isPlainRecord(raw)) return {};
   const result: Record<string, string> = {};
@@ -71,8 +76,7 @@ function sanitizeDraftMap(raw: unknown, allowedKeys: Set<string>): Record<string
 
 function sanitizeStageSize(raw: unknown): StageDimensions {
   if (!isPlainRecord(raw)) return DEFAULT_WORKSPACE_STATE.stageSize;
-  const width = raw.width;
-  const height = raw.height;
+  const { width, height } = raw;
   if (
     typeof width !== 'number' ||
     typeof height !== 'number' ||
@@ -84,7 +88,9 @@ function sanitizeStageSize(raw: unknown): StageDimensions {
   return clampStageDimensions({ width, height });
 }
 
-export function loadWorkspaceState(storage: StorageLike | null = resolveDefaultStorage()): PersistedWorkspaceState {
+export function loadWorkspaceState(
+  storage: StorageLike | null = resolveDefaultStorage(),
+): PersistedWorkspaceState {
   if (!storage) return DEFAULT_WORKSPACE_STATE;
 
   let raw: string | null = null;
@@ -111,26 +117,21 @@ export function loadWorkspaceState(storage: StorageLike | null = resolveDefaultS
       ? parsed.mode
       : DEFAULT_WORKSPACE_STATE.mode;
 
-  const challengeModuleId: ModuleId =
-    typeof parsed.challengeModuleId === 'string' && VALID_MODULE_IDS.has(parsed.challengeModuleId)
-      ? (parsed.challengeModuleId as ModuleId)
-      : DEFAULT_WORKSPACE_STATE.challengeModuleId;
-
+  const challengeModuleId = sanitizeModuleId(
+    parsed.challengeModuleId,
+    DEFAULT_WORKSPACE_STATE.challengeModuleId,
+  );
   const matchingChallenge =
     typeof parsed.challengeId === 'string'
       ? CHALLENGES.find((c) => c.id === parsed.challengeId)
       : undefined;
   const fallbackChallenge =
     CHALLENGES.find((c) => c.moduleId === challengeModuleId) ?? CHALLENGES[0];
-  const challengeId = matchingChallenge ? matchingChallenge.id : fallbackChallenge.id;
-  const resolvedChallengeModuleId = matchingChallenge
-    ? matchingChallenge.moduleId
-    : challengeModuleId;
 
-  const sandboxModuleId: ModuleId =
-    typeof parsed.sandboxModuleId === 'string' && VALID_MODULE_IDS.has(parsed.sandboxModuleId)
-      ? (parsed.sandboxModuleId as ModuleId)
-      : DEFAULT_WORKSPACE_STATE.sandboxModuleId;
+  const sandboxModuleId = sanitizeModuleId(
+    parsed.sandboxModuleId,
+    DEFAULT_WORKSPACE_STATE.sandboxModuleId,
+  );
 
   const solvedChallengeIds = Array.isArray(parsed.solvedChallengeIds)
     ? Array.from(
@@ -145,8 +146,8 @@ export function loadWorkspaceState(storage: StorageLike | null = resolveDefaultS
   return {
     version: WORKSPACE_STORAGE_VERSION,
     mode,
-    challengeModuleId: resolvedChallengeModuleId,
-    challengeId,
+    challengeModuleId: matchingChallenge ? matchingChallenge.moduleId : challengeModuleId,
+    challengeId: matchingChallenge ? matchingChallenge.id : fallbackChallenge.id,
     sandboxModuleId,
     solvedChallengeIds,
     challengeCssDrafts: sanitizeDraftMap(parsed.challengeCssDrafts, VALID_CHALLENGE_IDS),
